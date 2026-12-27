@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="HardcodedText"
+    android:id="@+id/settings"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/locked"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/banner"
+        android:drawableStart="@drawable/ic_lock"
+        android:drawablePadding="8dp"
+        android:drawableTint="@color/on_error_container"
+        android:gravity="center_vertical"
+        android:padding="12dp"
+        android:text="Settings locked while recording is in progress."
+        android:textColor="@color/on_error_container"
+        android:visibility="gone" />
+
+    <LinearLayout style="@style/Card">
+
+        <TextView
+            style="@style/Header"
+            android:drawableStart="@drawable/ic_resolution"
+            android:text="Resolution" />
+
+        <LinearLayout style="@style/ChipRow">
+
+            <RadioButton
+                android:id="@+id/res_1080"
+                style="@style/Chip"
+                android:text="1080p" />
+
+            <RadioButton
+                android:id="@+id/res_720"
+                style="@style/Chip"
+                android:text="720p" />
+
+            <RadioButton
+                android:id="@+id/res_480"
+                style="@style/Chip"
+                android:text="480p" />
+
+            <RadioButton
+                android:id="@+id/res_custom"
+                style="@style/Chip"
+                android:text="Custom" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/custom_resolution"
+            style="@style/ChipRow">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@+id/width"
+                    android:text="Width" />
+
+                <EditText
+                    android:id="@+id/width"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAutofill="no"
+                    android:inputType="number" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@+id/height"
+                    android:text="Height" />
+
+                <EditText
+                    android:id="@+id/height"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAutofill="no"
+                    android:inputType="number" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout style="@style/Card">
+
+        <TextView
+            style="@style/Header"
+            android:drawableStart="@drawable/ic_speed"
+            android:text="Frame Rate" />
+
+        <LinearLayout style="@style/ChipRow">
+
+            <RadioButton
+                android:id="@+id/fps_60"
+                style="@style/Chip"
+                android:text="60 FPS" />
+
+            <RadioButton
+                android:id="@+id/fps_30"
+                style="@style/Chip"
+                android:text="30 FPS" />
+
+            <RadioButton
+                android:id="@+id/fps_24"
+                style="@style/Chip"
+                android:text="24 FPS" />
+
+            <RadioButton
+                android:id="@+id/fps_custom"
+                style="@style/Chip"
+                android:text="Custom" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/custom_fps"
+            style="@style/ChipRow">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@+id/fps"
+                    android:text="Frame Rate" />
+
+                <EditText
+                    android:id="@+id/fps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAutofill="no"
+                    android:inputType="number" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout style="@style/Card">
+
+        <TextView
+            style="@style/Header"
+            android:drawableStart="@drawable/ic_codec"
+            android:text="Video Encoding" />
+
+        <Spinner
+            android:id="@+id/codec"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:contentDescription="Video Encoding"
+            android:minHeight="48dp" />
+    </LinearLayout>
+
+    <LinearLayout style="@style/Card">
+
+        <TextView
+            android:id="@+id/audio_header"
+            style="@style/Header"
+            android:drawableStart="@drawable/ic_mic"
+            android:text="Audio Configuration" />
+
+        <TextView
+            style="@style/Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Select where audio should be captured from during screen recording." />
+
+        <LinearLayout style="@style/ChipRow">
+
+            <RadioButton
+                android:id="@+id/audio_none"
+                style="@style/Chip"
+                android:text="Mute" />
+
+            <RadioButton
+                android:id="@+id/audio_mic"
+                style="@style/Chip"
+                android:text="Microphone" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/ChipRow">
+
+            <RadioButton
+                android:id="@+id/audio_internal"
+                style="@style/Chip"
+                android:text="Device Audio" />
+
+            <RadioButton
+                android:id="@+id/audio_both"
+                style="@style/Chip"
+                android:text="Mic &amp; Device" />
+        </LinearLayout>
+
+        <Switch
+            android:id="@+id/merge"
+            style="@style/Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="48dp"
+            android:text="Merge Audio and Video"
+            android:textSize="14sp" />
+
+        <TextView
+            style="@style/Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Integrate audio tracks automatically, or keep separate files." />
+    </LinearLayout>
+</LinearLayout>

@@ -1,158 +1,304 @@
 package com.example
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.format.DateUtils
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.BaseAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ListView
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.example.service.ScreenRecordService
-import com.example.ui.MainScreen
-import com.example.ui.theme.MyApplicationTheme
-import com.example.viewmodel.ScreenRecordViewModel
+import com.example.service.ScreenRecordService.State
+import java.io.File
+import java.text.DecimalFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : RecordActivity() {
 
-    private val viewModel: ScreenRecordViewModel by viewModels()
-
-    // Activity result launcher for MediaProjection permission
-    private val projectionLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            startScreenRecording(result.resultCode, result.data!!)
-        } else {
-            Toast.makeText(this, "Screen Recording Permission Denied", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    // Permission launcher for standard runtime permissions
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        val recordAudioGranted = permissions[Manifest.permission.RECORD_AUDIO] ?: false
-        val notificationGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissions[Manifest.permission.POST_NOTIFICATIONS] ?: false
-        } else {
-            true
-        }
-
-        if (notificationGranted) {
-            requestProjectionPermission()
-        } else {
-            Toast.makeText(this, "Notification permission is required to run the recording channel", Toast.LENGTH_LONG).show()
-        }
-    }
+    private var recordings = emptyArray<Recording>()
+    private lateinit var root: View
+    private val tick = Runnable { showTime() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        setContentView(R.layout.main)
+        root = findViewById(android.R.id.content)
+        val list = findViewById<ListView>(R.id.list)
+        // Phones show everything in one list. Wide screens have the settings beside it.
+        if (findViewById<View>(R.id.settings) == null) {
+            list.addHeaderView(layoutInflater.inflate(R.layout.header, list, false), null, false)
+        }
+        list.adapter = history
 
-        setContent {
-            MyApplicationTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    MainScreen(
-                        viewModel = viewModel,
-                        onRequestRecord = { checkPermissionsAndRecord() },
-                        onStopRecord = { stopScreenRecording() },
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+        setUpResolution()
+        setUpFps()
+        setUpCodec()
+        setUpAudio()
+
+        findViewById<View>(R.id.start).setOnClickListener { requestRecording() }
+        findViewById<View>(R.id.stop).setOnClickListener { stopRecording() }
+        findViewById<View>(R.id.pause).setOnClickListener {
+            val paused = ScreenRecordService.state == State.PAUSED
+            send(if (paused) ScreenRecordService.ACTION_RESUME else ScreenRecordService.ACTION_PAUSE)
+        }
+        findViewById<View>(R.id.clear).setOnClickListener { delete(recordings) }
+    }
+
+    override fun onStop() {
+        root.removeCallbacks(tick)
+        super.onStop()
+    }
+
+    private fun setUpResolution() {
+        val aspect = Core.aspect(this)
+        val width = findViewById<EditText>(R.id.width)
+        val height = findViewById<EditText>(R.id.height)
+        val custom = findViewById<View>(R.id.custom_resolution)
+        val select = chips(R.id.res_1080 to 1080, R.id.res_720 to 720, R.id.res_480 to 480, R.id.res_custom to 0) {
+            custom.visibility = if (it == 0) View.VISIBLE else View.GONE
+            if (it != 0) {
+                width.setText(it.toString())
+                height.setText(Core.presetHeight(it, aspect).toString())
             }
         }
+        val isPreset = settings.width in intArrayOf(1080, 720, 480) &&
+            settings.height == Core.presetHeight(settings.width, aspect)
+        select(if (isPreset) settings.width else 0)
+        custom.visibility = if (isPreset) View.GONE else View.VISIBLE
+        bind(width, settings.width) { settings.width = it ?: 1080 }
+        bind(height, settings.height) { settings.height = it ?: 1920 }
+    }
 
-        // Check if triggered from Quick Settings Custom Tile
-        if (intent?.getBooleanExtra("LAUNCH_RECORD_FROM_TILE", false) == true) {
-            checkPermissionsAndRecord()
+    private fun setUpFps() {
+        val fps = findViewById<EditText>(R.id.fps)
+        val custom = findViewById<View>(R.id.custom_fps)
+        val select = chips(R.id.fps_60 to 60, R.id.fps_30 to 30, R.id.fps_24 to 24, R.id.fps_custom to 0) {
+            custom.visibility = if (it == 0) View.VISIBLE else View.GONE
+            if (it != 0) fps.setText(it.toString())
+        }
+        val isPreset = settings.fps in intArrayOf(60, 30, 24)
+        select(if (isPreset) settings.fps else 0)
+        custom.visibility = if (isPreset) View.GONE else View.VISIBLE
+        bind(fps, settings.fps) { settings.fps = it ?: 30 }
+    }
+
+    private fun bind(field: EditText, value: Int, onChange: (Int?) -> Unit) {
+        // The settings are the only saved state. Restoring old field text would overwrite them.
+        field.isSaveEnabled = false
+        field.setText(value.toString())
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable) {
+                onChange(s.toString().toIntOrNull())
+                saveSettings()
+            }
+        })
+    }
+
+    private fun setUpCodec() {
+        val spinner = findViewById<Spinner>(R.id.codec)
+        spinner.isSaveEnabled = false
+        spinner.adapter = object : BaseAdapter() {
+            override fun getCount() = CODECS.size
+            override fun getItem(position: Int) = CODECS[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun areAllItemsEnabled() = false
+            override fun isEnabled(position: Int) = CODECS[position].encode != "—"
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup) =
+                row(position, convertView, parent, false)
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) =
+                row(position, convertView, parent, true)
+
+            private fun row(position: Int, reused: View?, parent: ViewGroup, description: Boolean): View {
+                val view = reused ?: layoutInflater.inflate(R.layout.codec, parent, false)
+                val codec = CODECS[position]
+                view.findViewById<TextView>(R.id.name).text = codec.name
+                val support = "Decode: ${codec.decode} · Encode: ${codec.encode}"
+                view.findViewById<TextView>(R.id.info).text =
+                    if (description) "$support\n${codec.description}" else support
+                view.alpha = if (isEnabled(position)) 1f else 0.4f
+                return view
+            }
+        }
+        spinner.setSelection(CODECS.indexOfFirst { it.name == settings.codec }.coerceAtLeast(0))
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
+                if (CODECS[position].name == settings.codec) return
+                settings.codec = CODECS[position].name
+                saveSettings()
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>) {}
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        if (intent.getBooleanExtra("LAUNCH_RECORD_FROM_TILE", false)) {
-            checkPermissionsAndRecord()
+    private fun setUpAudio() {
+        val header = findViewById<TextView>(R.id.audio_header)
+        fun showIcon() = header.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            if (settings.audio == "None") R.drawable.ic_mute else R.drawable.ic_mic, 0, 0, 0
+        )
+        chips(
+            R.id.audio_none to "None", R.id.audio_mic to "Mic",
+            R.id.audio_internal to "Internal", R.id.audio_both to "Both",
+        ) {
+            settings.audio = it
+            saveSettings()
+            showIcon()
+        }(settings.audio)
+        showIcon()
+        val merge = findViewById<Switch>(R.id.merge)
+        merge.isSaveEnabled = false
+        merge.isChecked = settings.merge
+        merge.setOnCheckedChangeListener { _, checked ->
+            settings.merge = checked
+            saveSettings()
         }
     }
 
-    private fun checkPermissionsAndRecord() {
-        val permissionsToRequest = mutableListOf<String>()
-
-        // RECORD_AUDIO is requested if audio enabled, or proactively to avoid mid-recording request failure
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            permissionsToRequest.add(Manifest.permission.RECORD_AUDIO)
+    override fun onStateChanged() {
+        refresh()
+        val state = ScreenRecordService.state
+        val idle = state == State.IDLE
+        val processing = state == State.PROCESSING
+        val recording = !idle && !processing
+        val paused = state == State.PAUSED
+        fun show(id: Int, visible: Boolean) {
+            findViewById<View>(id).visibility = if (visible) View.VISIBLE else View.GONE
         }
 
-        // Post Notification permission added in Android 13/Tiramisu is critical for foreground notifications
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+        val panel = findViewById<View>(R.id.settings)
+        if (panel.isEnabled != idle) setEnabled(panel, idle)
+        panel.alpha = if (idle) 1f else 0.6f
+        show(R.id.locked, !idle)
+        show(R.id.badge, recording)
+        show(R.id.controls, recording)
+        show(R.id.ready_icon, idle)
+        show(R.id.start, idle)
+        show(R.id.progress, processing)
+
+        val status = findViewById<TextView>(R.id.status)
+        status.textSize = if (recording) 45f else 22f
+        val detail = findViewById<TextView>(R.id.detail)
+        root.removeCallbacks(tick)
+        when {
+            idle -> {
+                status.text = "Ready to Record"
+                detail.text = "Tap below to grant screen projection and start capturing. " +
+                    "Adjust the settings to match your device for best performance."
+            }
+            processing -> {
+                status.text = "Saving & Finalizing…"
+                detail.text = "Registering the file in your media library. Don't close the app or start another recording."
+            }
+            else -> {
+                detail.text = "${settings.width}x${settings.height} @ ${settings.fps} FPS · ${settings.codec}"
+                findViewById<TextView>(R.id.badge_text).text = if (paused) "PAUSED" else "REC"
+                findViewById<Button>(R.id.pause).text = if (paused) "Resume" else "Pause"
+                showTime()
             }
         }
+    }
 
-        // On Android 9 and lower (API <= 28), we need WRITE_EXTERNAL_STORAGE to write to public Movies directory
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                permissionsToRequest.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
-        }
-
-        if (permissionsToRequest.isNotEmpty()) {
-            permissionLauncher.launch(permissionsToRequest.toTypedArray())
+    /** Shows the recording time and, while recording, moves the pulse of the dot one step on. */
+    private fun showTime() {
+        findViewById<TextView>(R.id.status).text = DateUtils.formatElapsedTime(ScreenRecordService.elapsedMs() / 1000)
+        val dot = findViewById<View>(R.id.dot)
+        if (ScreenRecordService.state == State.RECORDING) {
+            dot.animate().alpha(if (dot.alpha < 0.7f) 1f else 0.4f).duration = 900
+            root.postDelayed(tick, 1000 - ScreenRecordService.elapsedMs() % 1000)
         } else {
-            requestProjectionPermission()
+            dot.animate().alpha(1f)
         }
     }
 
-    private fun requestProjectionPermission() {
-        val mediaProjectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val captureIntent = mediaProjectionManager.createScreenCaptureIntent()
-        projectionLauncher.launch(captureIntent)
+    private fun refresh() {
+        recordings = Core.history(Core.db(this))
+        history.notifyDataSetChanged()
+        findViewById<View>(R.id.empty).visibility = if (recordings.isEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.clear).visibility = if (recordings.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    private fun startScreenRecording(resultCode: Int, resultData: Intent) {
-        val currentSettings = viewModel.settings.value
-        
-        val serviceIntent = Intent(this, ScreenRecordService::class.java).apply {
-            action = ScreenRecordService.ACTION_START
-            putExtra(ScreenRecordService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(ScreenRecordService.EXTRA_RESULT_DATA, resultData)
-            putExtra(ScreenRecordService.EXTRA_WIDTH, currentSettings.resolutionWidth)
-            putExtra(ScreenRecordService.EXTRA_HEIGHT, currentSettings.resolutionHeight)
-            putExtra(ScreenRecordService.EXTRA_FPS, currentSettings.fps)
-            putExtra(ScreenRecordService.EXTRA_ENCODER, currentSettings.videoEncoding)
-            putExtra(ScreenRecordService.EXTRA_BITRATE, currentSettings.bitRate)
-            putExtra(ScreenRecordService.EXTRA_RECORD_AUDIO, currentSettings.recordAudio)
-            putExtra(ScreenRecordService.EXTRA_AUDIO_SOURCE, currentSettings.audioSource)
-            putExtra(ScreenRecordService.EXTRA_MERGE_AUDIO_VIDEO, currentSettings.mergeAudioVideo)
-        }
+    private fun delete(targets: Array<Recording>) {
+        val db = Core.db(this)
+        Thread {
+            targets.forEach { Core.delete(db, it) }
+            runOnUiThread { refresh() }
+        }.start()
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
+    private val history = object : BaseAdapter() {
+        private val date = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        private val number = DecimalFormat("#.##")
+
+        override fun getCount() = recordings.size
+        override fun getItem(position: Int) = recordings[position]
+        override fun getItemId(position: Int) = recordings[position].id.toLong()
+        override fun hasStableIds() = true
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView ?: layoutInflater.inflate(R.layout.recording, parent, false)
+            val recording = recordings[position]
+            val kb = recording.size / 1024.0
+            val size = if (kb < 1024) "${number.format(kb)} KB" else "${number.format(kb / 1024)} MB"
+            view.findViewById<TextView>(R.id.name).text = recording.name
+            view.findViewById<TextView>(R.id.info).text = "${date.format(Date(recording.timestamp))} · $size · " +
+                "${recording.resolution} · ${recording.fps} FPS · ${recording.encoder}"
+            view.findViewById<View>(R.id.play).setOnClickListener { open(recording, false) }
+            view.findViewById<View>(R.id.share).setOnClickListener { open(recording, true) }
+            view.findViewById<View>(R.id.delete).setOnClickListener { delete(arrayOf(recording)) }
+            return view
+        }
+    }
+
+    private fun open(recording: Recording, share: Boolean) {
+        val file = File(recording.path)
+        if (!file.exists()) {
+            Toast.makeText(this, "Recorded source file expired or was deleted.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val type = if (file.extension == "wav") "audio/*" else "video/*"
+        val intent = if (share) {
+            Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
         } else {
-            startService(serviceIntent)
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
+        }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(if (share) Intent.createChooser(intent, "Share Screen Capture") else intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "No player found for this file.", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun stopScreenRecording() {
-        val serviceIntent = Intent(this, ScreenRecordService::class.java).apply {
-            action = ScreenRecordService.ACTION_STOP
-        }
-        startService(serviceIntent)
+    private class Codec(val name: String, val decode: String, val encode: String, val description: String)
+
+    private companion object {
+        /** The names are stored in the settings and known to the Rust library. */
+        val CODECS = arrayOf(
+            Codec("H.264 / AVC", "HW", "HW", "Highly compatible, hardware accelerated."),
+            Codec("H.265 / HEVC", "HW", "HW", "Modern efficient format, smaller file."),
+            Codec("VP9", "HW", "SW", "High compression, software encoded."),
+            Codec("VP8", "SW", "SW", "WebM format target, lightweight."),
+            Codec("AV1", "SW", "SW", "Next-gen compression, software based."),
+            Codec("MPEG-4 Visual", "SW", "SW", "Legacy video standard, software."),
+            Codec("H.263", "SW", "SW", "Vintage 3GP standard, software."),
+            Codec("WMV", "SW", "—", "Windows Media Video decoder only."),
+        )
     }
 }

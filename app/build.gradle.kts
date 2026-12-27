@@ -1,23 +1,19 @@
-plugins {
-  alias(libs.plugins.android.application)
-  alias(libs.plugins.kotlin.compose)
-  alias(libs.plugins.google.devtools.ksp)
-  alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
-}
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
+plugins { alias(libs.plugins.android.application) }
 
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
+  ndkVersion = "28.2.13676358"
 
   defaultConfig {
     applicationId = "com.aistudio.screenrecorder.hxptkd"
-    minSdk = 24
+    minSdk = 29
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
-
-    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
   signingConfigs {
@@ -36,9 +32,14 @@ android {
     }
   }
 
+  packaging {
+    // Compressed libraries make both the download and the installed app smaller here.
+    jniLibs.useLegacyPackaging = true
+    resources.excludes += "kotlin/**"
+  }
+
   buildTypes {
     release {
-      isCrunchPngs = true
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -48,75 +49,51 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
-  compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
-  }
-  buildFeatures {
-    compose = true
-    buildConfig = true
-  }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
+// FileProvider only.
+dependencies { implementation(libs.androidx.core) }
+
+/** Builds the Rust library for every supported ABI. */
+abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+  @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val sources: ConfigurableFileCollection
+  @get:Internal abstract val crate: DirectoryProperty
+  @get:Internal abstract val ndk: DirectoryProperty
+  @get:Input abstract val minSdk: Property<Int>
+  @get:OutputDirectory abstract val output: DirectoryProperty
+
+  @TaskAction
+  fun build() {
+    val bin = ndk.get().dir("toolchains/llvm/prebuilt").asFile.listFiles()!!.first { it.isDirectory }.resolve("bin")
+    // ABI, Rust target, clang prefix
+    val targets = listOf(
+      Triple("arm64-v8a", "aarch64-linux-android", "aarch64-linux-android"),
+      Triple("armeabi-v7a", "armv7-linux-androideabi", "armv7a-linux-androideabi"),
+      Triple("x86_64", "x86_64-linux-android", "x86_64-linux-android"),
+    )
+    exec.exec {
+      workingDir = crate.get().asFile
+      commandLine(listOf("cargo", "build", "--release", "--locked") + targets.flatMap { listOf("--target", it.second) })
+      targets.forEach { (_, target, clang) ->
+        val key = target.uppercase().replace('-', '_')
+        environment("CARGO_TARGET_${key}_LINKER", bin.resolve("$clang${minSdk.get()}-clang").path)
+      }
+    }
+    targets.forEach { (abi, target, _) ->
+      crate.get().file("target/$target/release/librecorder.so").asFile
+        .copyTo(output.get().file("$abi/librecorder.so").asFile, overwrite = true)
+    }
+  }
 }
 
-// Some unused dependencies are commented out below instead of being removed.
-// This makes it easy to add them back in the future if needed.
-dependencies {
-  implementation(platform(libs.androidx.compose.bom))
-  // implementation(platform(libs.firebase.bom))
-  // implementation(libs.accompanist.permissions)
-  implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
-  implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
-  implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.ui)
-  implementation(libs.androidx.compose.ui.graphics)
-  implementation(libs.androidx.compose.ui.tooling.preview)
-  implementation(libs.androidx.core.ktx)
-  // implementation(libs.androidx.datastore.preferences)
-  implementation(libs.androidx.lifecycle.runtime.compose)
-  implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.lifecycle.viewmodel.compose)
-  // implementation(libs.androidx.navigation.compose)
-  implementation(libs.androidx.room.ktx)
-  implementation(libs.androidx.room.runtime)
-  // implementation(libs.coil.compose)
-  // implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
-  implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
-  // implementation(libs.logging.interceptor)
-  // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
-  // implementation(libs.play.services.location)
-  // implementation(libs.retrofit)
-  testImplementation(libs.androidx.compose.ui.test.junit4)
-  testImplementation(libs.androidx.core)
-  testImplementation(libs.androidx.junit)
-  testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
-  testImplementation(libs.robolectric)
-  testImplementation(libs.roborazzi)
-  testImplementation(libs.roborazzi.compose)
-  testImplementation(libs.roborazzi.junit.rule)
-  androidTestImplementation(platform(libs.androidx.compose.bom))
-  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  androidTestImplementation(libs.androidx.espresso.core)
-  androidTestImplementation(libs.androidx.junit)
-  androidTestImplementation(libs.androidx.runner)
-  debugImplementation(libs.androidx.compose.ui.test.manifest)
-  debugImplementation(libs.androidx.compose.ui.tooling)
-  "ksp"(libs.androidx.room.compiler)
-  // "ksp"(libs.moshi.kotlin.codegen)
+androidComponents {
+  onVariants { variant ->
+    val cargo = tasks.register<CargoBuild>("cargoBuild${variant.name.replaceFirstChar(Char::uppercase)}") {
+      crate = rootProject.layout.projectDirectory.dir("rust")
+      sources.from(crate.dir("src"), crate.file("Cargo.toml"), crate.file("Cargo.lock"))
+      ndk = sdkComponents.ndkDirectory
+      minSdk = variant.minSdk.apiLevel
+    }
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(cargo, CargoBuild::output)
+  }
 }

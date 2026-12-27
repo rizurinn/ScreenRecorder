@@ -1,21 +1,35 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Screen Recorder
 
-# Run and deploy your AI Studio app
+Android screen recorder with custom resolution and frame rate, several video codecs, microphone and device audio, and a Quick Settings tile. Needs Android 10 or newer.
 
-This contains everything you need to run your app locally.
+## Structure
 
-View your app in AI Studio: https://ai.studio/apps/bd20e874-5b96-4d9b-ae0b-b21a780a6139
+- `rust/`: the core. Encodes and mixes, writes the files, keeps settings and history. Built as `librecorder.so`.
+  - `recorder.rs`: one recording, with a video and an audio thread
+  - `media.rs`: wrappers over the NDK encoder and muxer
+  - `clock.rs`, `audio.rs`, `settings.rs`: pure logic, with unit tests
+  - `store.rs`: settings and history in the Android preferences and database
+  - `lib.rs`: the functions Kotlin calls
+- `app/src/main/java/com/example/`: a thin Kotlin shell for what Android only offers there.
+  - `Core.kt`: declares the Rust functions
+  - `MainActivity.kt`, `ui/QuickSettingsDialogActivity.kt`: the screens
+  - `service/`: the foreground service and the Quick Settings tile
 
-## Run Locally
+## Build
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+Needs the Android SDK with NDK 28.2.13676358, and Rust with the Android targets:
 
+```
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+```
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
+Open the project in Android Studio, or run `gradle :app:assembleDebug`. Gradle builds the Rust library itself, so `cargo` has to be on the `PATH`.
+
+- Debug builds are signed with `debug.keystore` in the project folder (password `android`, alias `androiddebugkey`).
+- Release builds are signed with the key in `KEYSTORE_PATH`, using `STORE_PASSWORD` and `KEY_PASSWORD`.
+
+## Test
+
+```
+cd rust && cargo test
+```

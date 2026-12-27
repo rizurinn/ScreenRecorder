@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import com.example.MainActivity
 
 class ScreenRecordTileService : TileService() {
 
@@ -16,7 +15,7 @@ class ScreenRecordTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val isRecording = ScreenRecordService.recordingState.value != ScreenRecordService.RecordingState.IDLE
+        val isRecording = ScreenRecordService.state != ScreenRecordService.State.IDLE
 
         if (isRecording) {
             val stopIntent = Intent(this, ScreenRecordService::class.java).apply {
@@ -45,20 +44,16 @@ class ScreenRecordTileService : TileService() {
 
     private fun updateTileState() {
         val tile = qsTile ?: return
-        val isRecording = ScreenRecordService.recordingState.value != ScreenRecordService.RecordingState.IDLE
+        val isRecording = ScreenRecordService.state != ScreenRecordService.State.IDLE
         
         if (isRecording) {
             tile.state = Tile.STATE_ACTIVE
             tile.label = "Stop Rec"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "Recording..."
-            }
+            tile.subtitle = "Recording..."
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.label = "Screen Rec"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "Tap to record"
-            }
+            tile.subtitle = "Tap to record"
         }
         tile.updateTile()
     }
