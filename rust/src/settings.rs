@@ -41,9 +41,12 @@ pub fn preset_height(width: i32, aspect: f64) -> i32 {
     (width as f64 * aspect / 16.0).round() as i32 * 16
 }
 
-/// Caps the size to the screen and aligns it to 16, which many hardware encoders need.
+/// Turns the size to match the screen, caps it to the screen and aligns it to 16, which many hardware encoders need.
 pub fn fit(v: Video, screen_w: i32, screen_h: i32) -> Video {
     let (mut w, mut h) = (v.width, v.height);
+    if (w < h) != (screen_w < screen_h) {
+        (w, h) = (h, w);
+    }
     if w <= 0 || h <= 0 || w > screen_w || h > screen_h {
         (w, h) = (screen_w, screen_h);
     }
@@ -53,9 +56,10 @@ pub fn fit(v: Video, screen_w: i32, screen_h: i32) -> Video {
 
 /// Settings most encoders accept, used when the requested ones are refused.
 pub fn fallback(screen_w: i32, screen_h: i32) -> Video {
-    let wanted = Video { width: 720, height: 0, fps: 24, bitrate: 2_500_000 };
-    let width = screen_w.min(720);
-    fit(Video { width, height: width * screen_h / screen_w.max(1), ..wanted }, screen_w, screen_h)
+    let short = screen_w.min(screen_h).max(1);
+    let scale = |x: i32| x * short.min(720) / short;
+    let video = Video { width: scale(screen_w), height: scale(screen_h), fps: 24, bitrate: 2_500_000 };
+    fit(video, screen_w, screen_h)
 }
 
 /// Opens the encoder with the first settings it accepts, giving up as little as possible.
@@ -70,18 +74,20 @@ pub fn select_video<T>(
     let last = fallback(screen_w, screen_h);
     let hd = Video { fps: full.fps, bitrate: full.bitrate, ..last };
 
-    let mut options: Vec<Video> =
-        [full, full_hd, hd].into_iter().flat_map(|v| [v, Video { fps: v.fps.min(30), ..v }]).collect();
-    options.push(last);
-    options.dedup();
-    let mut result = Err(String::new());
+    let options = [full, full_hd, hd].into_iter().flat_map(|v| [v, Video { fps: v.fps.min(30), ..v }]).chain([last]);
+    let mut refused = Vec::new();
+    let mut error = String::new();
     for video in options {
-        result = open(video).map(|encoder| (video, encoder));
-        if result.is_ok() {
-            break;
+        if refused.contains(&video) {
+            continue;
         }
+        match open(video) {
+            Ok(encoder) => return Ok((video, encoder)),
+            Err(e) => error = e,
+        }
+        refused.push(video);
     }
-    result
+    Err(error)
 }
 
 #[cfg(test)]
@@ -98,6 +104,27 @@ mod tests {
         assert_eq!(size(fit(Video { width: 0, ..V }, 1080, 2340)), (1072, 2336));
         assert_eq!(size(fit(Video { width: 7, height: 7, ..V }, 1080, 2340)), (320, 480));
         assert_eq!(fit(Video { fps: 0, ..V }, 1080, 2340).fps, 1);
+    }
+
+    #[test]
+    fn size_follows_the_screen_orientation() {
+        let size = |width, height, w, h| (fit(Video { width, height, ..V }, w, h).width, fit(Video { width, height, ..V }, w, h).height);
+        assert_eq!(size(480, 1072, 2400, 1080), (1072, 480));
+        assert_eq!(size(720, 1600, 2400, 1080), (1600, 720));
+        assert_eq!(size(1920, 864, 1080, 2400), (864, 1920));
+        assert_eq!(size(1072, 2400, 2400, 1080), (2400, 1072));
+        assert_eq!(size(720, 720, 1080, 2400), (720, 720));
+    }
+
+    #[test]
+    fn tries_each_setting_once() {
+        let mut tried = Vec::new();
+        let requested = Video { width: 720, height: 1600, ..V };
+        let _ = select_video::<()>(requested, 1080, 2400, |v| {
+            tried.push((v.width, v.height, v.fps));
+            Err(String::new())
+        });
+        assert_eq!(tried, [(720, 1600, 60), (720, 1600, 30), (720, 1600, 24)]);
     }
 
     /// The first settings that an encoder with this rule accepts, for 1080p at 60 FPS on a 1080x2400 screen.
@@ -121,7 +148,7 @@ mod tests {
     #[test]
     fn fallback_keeps_the_aspect() {
         assert_eq!(fallback(1080, 2340), Video { width: 720, height: 1552, fps: 24, bitrate: 2_500_000 });
-        assert_eq!((fallback(2340, 1080).width, fallback(2340, 1080).height), (720, 320));
+        assert_eq!((fallback(2400, 1080).width, fallback(2400, 1080).height), (1600, 720));
         assert_eq!(fallback(480, 800).width, 480);
     }
 

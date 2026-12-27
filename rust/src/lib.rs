@@ -126,6 +126,11 @@ mod bridge {
     }
 
     #[unsafe(no_mangle)]
+    extern "system" fn Java_com_example_Core_fps(_: JNIEnv, _: JClass, handle: jlong) -> jint {
+        unsafe { recorder(handle) }.video.fps
+    }
+
+    #[unsafe(no_mangle)]
     extern "system" fn Java_com_example_Core_pause(_: JNIEnv, _: JClass, handle: jlong) {
         unsafe { recorder(handle) }.pause();
     }

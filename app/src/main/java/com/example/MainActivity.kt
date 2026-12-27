@@ -207,7 +207,6 @@ class MainActivity : RecordActivity() {
                 detail.text = "Registering the file in your media library. Don't close the app or start another recording."
             }
             else -> {
-                detail.text = "${settings.width}x${settings.height} @ ${settings.fps} FPS · ${settings.codec}"
                 findViewById<TextView>(R.id.badge_text).text = if (paused) "PAUSED" else "REC"
                 findViewById<Button>(R.id.pause).text = if (paused) "Resume" else "Pause"
                 showTime()
@@ -218,6 +217,7 @@ class MainActivity : RecordActivity() {
     /** Shows the recording time and, while recording, moves the pulse of the dot one step on. */
     private fun showTime() {
         findViewById<TextView>(R.id.status).text = DateUtils.formatElapsedTime(ScreenRecordService.elapsedMs() / 1000)
+        findViewById<TextView>(R.id.detail).text = "${ScreenRecordService.video()} · ${settings.codec}"
         val dot = findViewById<View>(R.id.dot)
         if (ScreenRecordService.state == State.RECORDING) {
             dot.animate().alpha(if (dot.alpha < 0.7f) 1f else 0.4f).duration = 900

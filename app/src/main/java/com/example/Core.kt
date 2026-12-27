@@ -61,6 +61,7 @@ object Core {
     @JvmStatic external fun surface(handle: Long): Surface
     @JvmStatic external fun width(handle: Long): Int
     @JvmStatic external fun height(handle: Long): Int
+    @JvmStatic external fun fps(handle: Long): Int
     @JvmStatic external fun pause(handle: Long)
     @JvmStatic external fun resume(handle: Long)
     @JvmStatic external fun elapsedMs(handle: Long): Long

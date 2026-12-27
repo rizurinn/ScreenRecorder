@@ -68,6 +68,10 @@ class ScreenRecordService : Service() {
 
         /** Recorded time without pauses. */
         fun elapsedMs(): Long = if (handle == 0L) 0 else Core.elapsedMs(handle)
+
+        /** What the encoder records, which can be less than the settings ask for. */
+        fun video(): String =
+            if (handle == 0L) "" else "${Core.width(handle)}x${Core.height(handle)} @ ${Core.fps(handle)} FPS"
     }
 
     private val main = Handler(Looper.getMainLooper())
