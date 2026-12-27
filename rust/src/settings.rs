@@ -58,6 +58,32 @@ pub fn fallback(screen_w: i32, screen_h: i32) -> Video {
     fit(Video { width, height: width * screen_h / screen_w.max(1), ..wanted }, screen_w, screen_h)
 }
 
+/// Opens the encoder with the first settings it accepts, giving up as little as possible.
+/// Many phone encoders stop at 1920 on the long side, which is less than a tall 1080p screen has.
+pub fn select_video<T>(
+    requested: Video, screen_w: i32, screen_h: i32, mut open: impl FnMut(Video) -> Result<T, String>,
+) -> Result<(Video, T), String> {
+    let full = fit(requested, screen_w, screen_h);
+    let long = full.width.max(full.height);
+    let shrink = |x: i32| if long > 1920 { (x as f64 * 120.0 / long as f64).round() as i32 * 16 } else { x };
+    let full_hd = Video { width: shrink(full.width), height: shrink(full.height), ..full };
+    let last = fallback(screen_w, screen_h);
+    let hd = Video { fps: full.fps, bitrate: full.bitrate, ..last };
+
+    let mut options: Vec<Video> =
+        [full, full_hd, hd].into_iter().flat_map(|v| [v, Video { fps: v.fps.min(30), ..v }]).collect();
+    options.push(last);
+    options.dedup();
+    let mut result = Err(String::new());
+    for video in options {
+        result = open(video).map(|encoder| (video, encoder));
+        if result.is_ok() {
+            break;
+        }
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +98,24 @@ mod tests {
         assert_eq!(size(fit(Video { width: 0, ..V }, 1080, 2340)), (1072, 2336));
         assert_eq!(size(fit(Video { width: 7, height: 7, ..V }, 1080, 2340)), (320, 480));
         assert_eq!(fit(Video { fps: 0, ..V }, 1080, 2340).fps, 1);
+    }
+
+    /// The first settings that an encoder with this rule accepts, for 1080p at 60 FPS on a 1080x2400 screen.
+    fn selected(accepts: impl Fn(Video) -> bool) -> Result<Video, String> {
+        let open = |v| if accepts(v) { Ok(()) } else { Err("refused".to_owned()) };
+        select_video(Video { height: 2400, ..V }, 1080, 2400, open).map(|(v, ())| v)
+    }
+
+    #[test]
+    fn refused_settings_give_way_step_by_step() {
+        let size = |width, height, fps| Ok(Video { width, height, fps, ..V });
+        assert_eq!(selected(|_| true), size(1072, 2400, 60));
+        assert_eq!(selected(|v| v.fps <= 30), size(1072, 2400, 30));
+        assert_eq!(selected(|v| v.height <= 1920), size(864, 1920, 60));
+        assert_eq!(selected(|v| v.height <= 1920 && v.fps <= 30), size(864, 1920, 30));
+        assert_eq!(selected(|v| v.width <= 720), size(720, 1600, 60));
+        assert_eq!(selected(|v| v.fps <= 24), Ok(fallback(1080, 2400)));
+        assert_eq!(selected(|_| false), Err("refused".to_owned()));
     }
 
     #[test]

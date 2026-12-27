@@ -1,7 +1,7 @@
 use crate::audio::{self, BLOCK, CHANNELS, Correction, RATE};
 use crate::clock::Clock;
 use crate::media::{Encoder, Muxer, Result, Track, Window};
-use crate::settings::{Codec, Video, fallback, fit};
+use crate::settings::{Codec, Video, select_video};
 use jni::objects::{GlobalRef, JByteBuffer, JMethodID, JValue};
 use jni::signature::{Primitive, ReturnType};
 use jni::{JNIEnv, JavaVM};
@@ -84,10 +84,9 @@ impl Recorder {
     pub fn start(config: Config, sources: Sources) -> Result<Recorder> {
         let codec = Codec::from_name(&config.codec);
         let (screen_w, screen_h) = config.screen;
-        let mut video = fit(config.video, screen_w, screen_h);
-        let (encoder, window) = Encoder::video(&codec, video).or_else(|_| {
-            video = fallback(screen_w, screen_h);
-            Encoder::video(&codec, video)
+        let (video, (encoder, window)) = select_video(config.video, screen_w, screen_h, |v| {
+            Encoder::video(&codec, v)
+                .inspect_err(|e| log(&format!("{}x{} at {} FPS refused: {e}", v.width, v.height, v.fps)))
         })?;
 
         let has_audio = sources.mic.is_some() || sources.internal.is_some();
