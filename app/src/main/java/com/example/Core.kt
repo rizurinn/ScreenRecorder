@@ -62,6 +62,12 @@ object Core {
     @JvmStatic external fun width(handle: Long): Int
     @JvmStatic external fun height(handle: Long): Int
     @JvmStatic external fun fps(handle: Long): Int
+
+    /**
+     * Makes a portrait recording landscape, with a new [surface], [width] and [height]. [stop] then brings
+     * the start of the video into the same shape. Detach the old surface from the display first.
+     */
+    @JvmStatic external fun turn(handle: Long, screenWidth: Int, screenHeight: Int)
     @JvmStatic external fun pause(handle: Long)
     @JvmStatic external fun resume(handle: Long)
     @JvmStatic external fun elapsedMs(handle: Long): Long

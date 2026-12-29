@@ -8,6 +8,8 @@ mod media;
 #[cfg(target_os = "android")]
 mod recorder;
 #[cfg(target_os = "android")]
+mod reshape;
+#[cfg(target_os = "android")]
 mod store;
 
 /// The native methods of `com.example.Core`.
@@ -131,6 +133,15 @@ mod bridge {
     }
 
     #[unsafe(no_mangle)]
+    extern "system" fn Java_com_example_Core_turn(
+        mut env: JNIEnv, _: JClass, handle: jlong, screen_w: jint, screen_h: jint,
+    ) {
+        // SAFETY: as for `recorder`. Kotlin makes all calls before `stop` on its main thread, so nothing else has a reference.
+        let recorder = unsafe { &mut *(handle as *mut Recorder) };
+        throwing(&mut env, (), |_| Ok(recorder.turn((screen_w, screen_h))?))
+    }
+
+    #[unsafe(no_mangle)]
     extern "system" fn Java_com_example_Core_pause(_: JNIEnv, _: JClass, handle: jlong) {
         unsafe { recorder(handle) }.pause();
     }
@@ -152,7 +163,7 @@ mod bridge {
     ) -> jobjectArray {
         throwing(&mut env, ptr::null_mut(), |env| {
             // SAFETY: `start` made this pointer, and Kotlin calls `stop` once per handle.
-            let done = unsafe { Box::from_raw(handle as *mut Recorder) }.stop();
+            let done = unsafe { Box::from_raw(handle as *mut Recorder) }.stop(env);
             let mut paths = Vec::new();
             if done.error.is_none() {
                 let v = done.video;

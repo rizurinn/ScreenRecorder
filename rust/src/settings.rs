@@ -90,6 +90,12 @@ pub fn select_video<T>(
     Err(error)
 }
 
+/// Where a portrait picture goes in a landscape frame: centred with black sides, as x, y, width and height.
+pub fn placement(from: Video, to: Video) -> (i32, i32, i32, i32) {
+    let width = (to.height * from.width / from.height).min(to.width);
+    ((to.width - width) / 2, 0, width, to.height)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +120,13 @@ mod tests {
         assert_eq!(size(1920, 864, 1080, 2400), (864, 1920));
         assert_eq!(size(1072, 2400, 2400, 1080), (2400, 1072));
         assert_eq!(size(720, 720, 1080, 2400), (720, 720));
+    }
+
+    #[test]
+    fn portrait_is_centred_in_landscape() {
+        let v = |width, height| Video { width, height, ..V };
+        assert_eq!(placement(v(864, 1920), v(1920, 864)), (766, 0, 388, 864));
+        assert_eq!(placement(v(720, 1280), v(1280, 720)), (437, 0, 405, 720));
     }
 
     #[test]

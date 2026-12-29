@@ -1,6 +1,7 @@
 use crate::audio::{self, BLOCK, CHANNELS, Correction, RATE};
 use crate::clock::Clock;
 use crate::media::{Encoder, Muxer, Result, Track, Window};
+use crate::reshape::{Turn, to_landscape};
 use crate::settings::{Codec, Video, select_video};
 use jni::objects::{GlobalRef, JByteBuffer, JMethodID, JValue};
 use jni::signature::{Primitive, ReturnType};
@@ -52,10 +53,14 @@ pub struct Sources {
 struct Shared {
     clock: Mutex<Clock>,
     stopping: AtomicBool,
+    /// The encoder that takes over after a turn to landscape, once the first one is drained.
+    next: Mutex<Option<Arc<Encoder>>>,
 }
 
 pub struct Recorder {
+    /// What the current encoder records. The size changes when the screen turns to landscape.
     pub video: Video,
+    first: Video,
     pub codec: String,
     pub window: Window,
     pub path: PathBuf,
@@ -67,11 +72,24 @@ pub struct Recorder {
     audio_thread: Option<JoinHandle<()>>,
 }
 
+fn open(codec: &Codec, video: Video, screen: (i32, i32)) -> Result<(Video, (Encoder, Window))> {
+    select_video(video, screen.0, screen.1, |v| {
+        Encoder::video(codec, v)
+            .inspect_err(|e| log(&format!("{}x{} at {} FPS refused: {e}", v.width, v.height, v.fps)))
+    })
+}
+
 fn create(dirs: &[PathBuf], name: &str) -> Result<(PathBuf, File)> {
     let mut error = String::from("No folder to save to");
     for dir in dirs {
         let path = dir.join(name);
         let _ = fs::create_dir_all(dir);
+        // Left over when the app was killed in the middle of `to_landscape`. The original is still there.
+        for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+            if entry.file_name().to_string_lossy().starts_with("New_Record_") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
         match OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path) {
             Ok(file) => return Ok((path, file)),
             Err(e) => error = format!("{}: {e}", path.display()),
@@ -83,11 +101,7 @@ fn create(dirs: &[PathBuf], name: &str) -> Result<(PathBuf, File)> {
 impl Recorder {
     pub fn start(config: Config, sources: Sources) -> Result<Recorder> {
         let codec = Codec::from_name(&config.codec);
-        let (screen_w, screen_h) = config.screen;
-        let (video, (encoder, window)) = select_video(config.video, screen_w, screen_h, |v| {
-            Encoder::video(&codec, v)
-                .inspect_err(|e| log(&format!("{}x{} at {} FPS refused: {e}", v.width, v.height, v.fps)))
-        })?;
+        let (video, (encoder, window)) = open(&codec, config.video, config.screen)?;
 
         let has_audio = sources.mic.is_some() || sources.internal.is_some();
         let merged_audio = has_audio && config.merge;
@@ -115,19 +129,33 @@ impl Recorder {
             }
         };
 
-        let shared = Arc::new(Shared { clock: Mutex::new(Clock::new(now_us())), stopping: AtomicBool::new(false) });
+        let shared = Arc::new(Shared {
+            clock: Mutex::new(Clock::new(now_us())),
+            stopping: AtomicBool::new(false),
+            next: Mutex::default(),
+        });
         let encoder = Arc::new(encoder);
         let track = Track::new(muxer.clone());
         let video_thread = {
             let (shared, encoder) = (shared.clone(), encoder.clone());
-            thread::spawn(move || record_video(&shared, &encoder, track))
+            thread::spawn(move || record_video(&shared, encoder, track))
         };
         let audio_thread = sink.map(|sink| {
             let shared = shared.clone();
             thread::spawn(move || record_audio(&shared, sources, sink))
         });
         Ok(Recorder {
-            video, codec: config.codec, window, path, wav, shared, encoder, muxer, video_thread, audio_thread,
+            video,
+            first: video,
+            codec: config.codec,
+            window,
+            path,
+            wav,
+            shared,
+            encoder,
+            muxer,
+            video_thread,
+            audio_thread,
         })
     }
 
@@ -139,23 +167,39 @@ impl Recorder {
         self.shared.clock.lock().unwrap().resume(now_us());
     }
 
+    /// Makes a portrait recording landscape from here on. `stop` brings the start into the same shape.
+    /// After an error the old size stays in use. The display must not draw on the old surface any more.
+    pub fn turn(&mut self, screen: (i32, i32)) -> Result<()> {
+        let (video, (encoder, window)) = open(&Codec::from_name(&self.codec), self.video, screen)?;
+        let encoder = Arc::new(encoder);
+        *self.shared.next.lock().unwrap() = Some(encoder.clone());
+        self.encoder.end_video();
+        (self.video, self.encoder, self.window) = (video, encoder, window);
+        Ok(())
+    }
+
     pub fn elapsed_us(&self) -> i64 {
         self.shared.clock.lock().unwrap().map(now_us())
     }
 
     /// Finishes the files. The ones that hold a recording stay on disk.
-    pub fn stop(self) -> Finished {
+    pub fn stop(self, env: &mut JNIEnv) -> Finished {
         let end = self.elapsed_us();
         self.shared.stopping.store(true, Ordering::Relaxed);
         self.encoder.end_video();
         // Without any frame, dropping the track here lets a waiting audio thread go on.
         let track = self.video_thread.join().ok().filter(Track::added);
         let has_video = track.is_some();
+        let codec = Codec::from_name(&self.codec);
+        let turn = track.as_ref().and_then(|t| {
+            let lead = t.turned.filter(|&lead| t.frames > lead)?;
+            Some(Turn { lead, from: self.first, to: self.video, start: t.first_pts, end })
+        });
         if let Some(thread) = self.audio_thread {
             let _ = thread.join();
         }
         if let Some(mut track) = track
-            && self.path.extension().is_some_and(|e| e == "mp4")
+            && !codec.webm
         {
             track.extend_to(end);
         }
@@ -163,7 +207,16 @@ impl Recorder {
         if error.is_some() {
             let _ = fs::remove_file(&self.path);
         }
-        Finished { error, duration_ms: end / 1000, path: self.path, wav: self.wav, video: self.video, codec: self.codec }
+        // Phones have few hardware encoders, so these have to go before the next step opens one.
+        drop((self.encoder, self.window, self.muxer));
+        let mut video = self.first;
+        if let Some(turn) = turn.filter(|_| error.is_none()) {
+            match to_landscape(env, &self.path, &codec, &turn) {
+                Ok(()) => video = turn.to,
+                Err(e) => log(&format!("The start of the video keeps its shape: {e}")),
+            }
+        }
+        Finished { error, duration_ms: end / 1000, path: self.path, wav: self.wav, video, codec: self.codec }
     }
 }
 
@@ -180,20 +233,31 @@ pub fn size(path: &Path) -> u64 {
     fs::metadata(path).map_or(0, |m| m.len())
 }
 
-fn record_video(shared: &Shared, encoder: &Encoder, mut track: Track) -> Track {
-    let mut waits = 0;
-    // An encoder that ignores the end of stream must not block the stop for ever.
-    while waits < 3 {
-        match encoder.drain(&mut track, 1_000_000, |ts| shared.clock.lock().unwrap().map(ts)) {
-            Ok(false) => waits += shared.stopping.load(Ordering::Relaxed) as i32,
-            Ok(true) => break,
-            Err(e) => {
-                log(&format!("Video: {e}"));
-                break;
+fn record_video(shared: &Shared, mut encoder: Arc<Encoder>, mut track: Track) -> Track {
+    loop {
+        let mut waits = 0;
+        // An encoder that ignores the end of stream must not block the next one or the stop for ever.
+        while waits < 3 {
+            match encoder.drain(&mut track, 1_000_000, |ts| shared.clock.lock().unwrap().map(ts)) {
+                Ok(false) => {
+                    let ending = shared.stopping.load(Ordering::Relaxed) || !shared.next.lock().unwrap().is_none();
+                    waits += ending as i32;
+                }
+                Ok(true) => break,
+                Err(e) => {
+                    log(&format!("Video: {e}"));
+                    break;
+                }
             }
         }
+        match shared.next.lock().unwrap().take() {
+            Some(next) => {
+                encoder = next;
+                track.turned = Some(track.frames);
+            }
+            None => return track,
+        }
     }
-    track
 }
 
 enum Sink {
@@ -204,14 +268,12 @@ enum Sink {
 impl Sink {
     /// `written` is the number of frames before these samples. No samples ends the stream.
     fn write(&mut self, samples: &[i16], written: i64) -> Result<()> {
+        // SAFETY: any i16 slice is valid as bytes. Android is little endian, as WAV wants.
+        let bytes = unsafe { std::slice::from_raw_parts(samples.as_ptr().cast(), size_of_val(samples)) };
         match self {
-            Sink::Wav(file) => {
-                // SAFETY: any i16 slice is valid as bytes. Android is little endian, as WAV wants.
-                let bytes = unsafe { std::slice::from_raw_parts(samples.as_ptr().cast(), size_of_val(samples)) };
-                file.write_all(bytes).map_err(|e| e.to_string())
-            }
+            Sink::Wav(file) => file.write_all(bytes).map_err(|e| e.to_string()),
             Sink::Track(encoder, track) => {
-                while !encoder.queue(samples, written * 1_000_000 / RATE as i64)? {
+                while !encoder.queue(bytes, written * 1_000_000 / RATE as i64)? {
                     encoder.drain(track, 0, |ts| ts)?;
                 }
                 encoder.drain(track, 0, |ts| ts).map(|_| ())

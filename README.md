@@ -6,7 +6,8 @@ Android screen recorder with custom resolution and frame rate, several video cod
 
 - `rust/`: the core. Encodes and mixes, writes the files, keeps settings and history. Built as `librecorder.so`.
   - `recorder.rs`: one recording, with a video and an audio thread
-  - `media.rs`: wrappers over the NDK encoder and muxer
+  - `media.rs`: wrappers over the NDK codecs, muxer and extractor
+  - `reshape.rs`: makes the portrait start landscape when the phone was turned during a recording
   - `clock.rs`, `audio.rs`, `settings.rs`: pure logic, with unit tests
   - `store.rs`: settings and history in the Android preferences and database
   - `lib.rs`: the functions Kotlin calls

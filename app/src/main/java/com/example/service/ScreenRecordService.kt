@@ -29,6 +29,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.text.format.DateUtils
 import android.util.Log
+import android.view.Display
 import android.widget.Toast
 import com.example.Core
 import com.example.MainActivity
@@ -78,6 +79,16 @@ class ScreenRecordService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var audioRecords = emptyList<AudioRecord>()
+    private var turned = false
+    private val turn = Runnable { makeLandscape() }
+
+    private val screenListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId == Display.DEFAULT_DISPLAY) followScreen()
+        }
+    }
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() = stopRecording()
@@ -150,6 +161,8 @@ class ScreenRecordService : Service() {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, Core.surface(handle), null, null
             )
             setState(State.RECORDING)
+            getSystemService(DisplayManager::class.java).registerDisplayListener(screenListener, main)
+            followScreen()
         } catch (e: Exception) {
             Log.e(TAG, "Error starting recording", e)
             toast("Failed to launch screen recorder: ${e.localizedMessage}")
@@ -159,6 +172,7 @@ class ScreenRecordService : Service() {
 
     private fun start(settings: Settings, mic: AudioRecord?, internal: AudioRecord?): Long {
         val screen = Core.screen(this)
+        turned = false
         fun public(type: String) = File(Environment.getExternalStoragePublicDirectory(type), "ScreenRecorder").path
         fun private(type: String) = (getExternalFilesDir(type) ?: filesDir).path
         val movies = Environment.DIRECTORY_MOVIES
@@ -199,6 +213,35 @@ class ScreenRecordService : Service() {
         )
     }
 
+    /**
+     * One landscape part makes the whole video landscape, because a file has one shape and
+     * a portrait picture loses less in a landscape frame than the other way round.
+     */
+    private fun followScreen() {
+        val screen = Core.screen(this)
+        val landscape = screen.widthPixels > screen.heightPixels
+        if (!landscape || turned || handle == 0L || Core.width(handle) >= Core.height(handle)) {
+            main.removeCallbacks(turn)
+        } else if (!main.hasCallbacks(turn)) {
+            // Tilting the phone by accident must not change the video.
+            main.postDelayed(turn, 1500)
+        }
+    }
+
+    private fun makeLandscape() {
+        if (handle == 0L) return
+        turned = true
+        val screen = Core.screen(this)
+        display?.surface = null
+        try {
+            Core.turn(handle, screen.widthPixels, screen.heightPixels)
+        } catch (e: Exception) {
+            Log.e(TAG, "Recording stays portrait", e)
+        }
+        display?.resize(Core.width(handle), Core.height(handle), screen.densityDpi)
+        if (state == State.RECORDING) display?.surface = Core.surface(handle)
+    }
+
     private fun stopRecording() {
         val recording = handle
         if (recording == 0L) return
@@ -226,6 +269,8 @@ class ScreenRecordService : Service() {
     }
 
     private fun release() {
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(screenListener)
+        main.removeCallbacks(turn)
         display?.release()
         display = null
         audioRecords.forEach { it.release() }

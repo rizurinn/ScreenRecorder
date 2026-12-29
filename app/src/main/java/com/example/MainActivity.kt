@@ -204,7 +204,8 @@ class MainActivity : RecordActivity() {
             }
             processing -> {
                 status.text = "Saving & Finalizing…"
-                detail.text = "Registering the file in your media library. Don't close the app or start another recording."
+                detail.text = "Don't close the app or start another recording. " +
+                    "This takes longer when the phone was turned to landscape."
             }
             else -> {
                 findViewById<TextView>(R.id.badge_text).text = if (paused) "PAUSED" else "REC"

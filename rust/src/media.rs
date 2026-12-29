@@ -6,11 +6,13 @@ use ndk_sys::*;
 use std::ffi::CStr;
 use std::fs::File;
 use std::os::fd::AsRawFd;
+use std::path::Path;
 use std::ptr;
 use std::sync::{Arc, Condvar, Mutex};
 
 pub type Result<T> = std::result::Result<T, String>;
 
+const FLAG_KEY: u32 = 1;
 const FLAG_CONFIG: u32 = 2;
 const FLAG_EOS: u32 = 4;
 const COLOR_FORMAT_SURFACE: i32 = 0x7F00_0789;
@@ -20,7 +22,7 @@ fn check(status: media_status_t, what: &str) -> Result<()> {
     if status == media_status_t::AMEDIA_OK { Ok(()) } else { Err(format!("{what} failed ({})", status.0)) }
 }
 
-struct Format(*mut AMediaFormat);
+pub struct Format(*mut AMediaFormat);
 
 impl Format {
     fn new(mime: &CStr) -> Format {
@@ -125,31 +127,64 @@ impl Encoder {
         Ok(encoder)
     }
 
+    /// A decoder that shows its frames on a window.
+    pub fn decoder(format: &Format, window: &Window) -> Result<Encoder> {
+        let mut mime = ptr::null();
+        let codec = unsafe {
+            AMediaFormat_getString(format.0, c"mime".as_ptr(), &mut mime);
+            if mime.is_null() { ptr::null_mut() } else { AMediaCodec_createDecoderByType(mime) }
+        };
+        if codec.is_null() {
+            return Err("No decoder for the recording".into());
+        }
+        let decoder = Encoder(codec);
+        check(unsafe { AMediaCodec_configure(codec, format.0, window.0, ptr::null_mut(), 0) }, "Decoder setup")?;
+        decoder.start()?;
+        Ok(decoder)
+    }
+
+    /// Shows the next decoded frame.
+    pub fn render(&self, timeout_us: i64) -> Result<Output> {
+        let mut info: AMediaCodecBufferInfo = unsafe { std::mem::zeroed() };
+        let index = unsafe { AMediaCodec_dequeueOutputBuffer(self.0, &mut info, timeout_us) };
+        if index < 0 {
+            let known = [
+                AMEDIACODEC_INFO_TRY_AGAIN_LATER,
+                AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED,
+                AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED,
+            ];
+            let harmless = known.iter().any(|&k| k as isize == index);
+            return if harmless { Ok(Output::None) } else { Err(format!("Decoder output failed ({index})")) };
+        }
+        let end = info.flags & FLAG_EOS != 0;
+        unsafe { AMediaCodec_releaseOutputBuffer(self.0, index as usize, !end) };
+        Ok(if end { Output::End } else { Output::Frame(info.presentationTimeUs) })
+    }
+
     pub fn end_video(&self) {
         unsafe { AMediaCodec_signalEndOfInputStream(self.0) };
     }
 
-    /// Queues samples. Returns false when the encoder has no free buffer yet. No samples means end of stream.
-    pub fn queue(&self, samples: &[i16], pts: i64) -> Result<bool> {
+    /// Queues data. Returns false when the codec has no free buffer yet. No data means end of stream.
+    pub fn queue(&self, data: &[u8], pts: i64) -> Result<bool> {
         unsafe {
             let index = AMediaCodec_dequeueInputBuffer(self.0, 10_000);
             if index == AMEDIACODEC_INFO_TRY_AGAIN_LATER as isize {
                 return Ok(false);
             }
             if index < 0 {
-                return Err(format!("Audio encoder input failed ({index})"));
+                return Err(format!("Codec input failed ({index})"));
             }
             let mut capacity = 0;
             let buffer = AMediaCodec_getInputBuffer(self.0, index as usize, &mut capacity);
-            let bytes = size_of_val(samples);
-            if buffer.is_null() || capacity < bytes {
-                return Err("Audio encoder buffer is too small".into());
+            if buffer.is_null() || capacity < data.len() {
+                return Err("Codec buffer is too small".into());
             }
-            ptr::copy_nonoverlapping(samples.as_ptr().cast(), buffer, bytes);
-            let flags = if samples.is_empty() { FLAG_EOS } else { 0 };
+            ptr::copy_nonoverlapping(data.as_ptr(), buffer, data.len());
+            let flags = if data.is_empty() { FLAG_EOS } else { 0 };
             check(
-                AMediaCodec_queueInputBuffer(self.0, index as usize, 0, bytes as _, pts as u64, flags),
-                "Audio encoder input",
+                AMediaCodec_queueInputBuffer(self.0, index as usize, 0, data.len() as _, pts as u64, flags),
+                "Codec input",
             )?;
         }
         Ok(true)
@@ -164,12 +199,17 @@ impl Encoder {
                 let mut capacity = 0;
                 let data = unsafe { AMediaCodec_getOutputBuffer(self.0, index as usize, &mut capacity) };
                 let eos = info.flags & FLAG_EOS != 0;
-                // The muxer takes the codec configuration from the format instead.
-                let result = if info.size > 0 && info.flags & FLAG_CONFIG == 0 && !data.is_null() {
+                let result = if info.size <= 0 || data.is_null() {
+                    Ok(())
+                } else if info.flags & FLAG_CONFIG != 0 {
+                    // SAFETY: the codec owns `size` bytes at `offset` until the buffer is released.
+                    out.set_config(unsafe {
+                        std::slice::from_raw_parts(data.add(info.offset as usize), info.size as usize)
+                    });
+                    Ok(())
+                } else {
                     info.presentationTimeUs = map(info.presentationTimeUs);
                     out.write(data, info)
-                } else {
-                    Ok(())
                 };
                 unsafe { AMediaCodec_releaseOutputBuffer(self.0, index as usize, false) };
                 result?;
@@ -184,6 +224,66 @@ impl Encoder {
                 return Err(format!("Encoder output failed ({index})"));
             }
         }
+    }
+}
+
+pub enum Output {
+    None,
+    Frame(i64),
+    End,
+}
+
+/// Reads the samples of one track of a file.
+pub struct Reader {
+    raw: *mut AMediaExtractor,
+    pub format: Format,
+    buffer: Vec<u8>,
+    _file: File,
+}
+
+impl Drop for Reader {
+    fn drop(&mut self) {
+        unsafe { AMediaExtractor_delete(self.raw) };
+    }
+}
+
+impl Reader {
+    /// Selects the first track whose type starts with `kind`.
+    pub fn open(path: &Path, kind: &str) -> Result<Reader> {
+        let file = File::open(path).map_err(|e| e.to_string())?;
+        let length = file.metadata().map_err(|e| e.to_string())?.len();
+        let raw = unsafe { AMediaExtractor_new() };
+        let mut reader = Reader { raw, format: Format(unsafe { AMediaFormat_new() }), buffer: Vec::new(), _file: file };
+        let fd = reader._file.as_raw_fd();
+        check(unsafe { AMediaExtractor_setDataSourceFd(raw, fd, 0, length as _) }, "Reading the recording")?;
+        for i in 0..unsafe { AMediaExtractor_getTrackCount(raw) } {
+            reader.format = Format(unsafe { AMediaExtractor_getTrackFormat(raw, i) });
+            let mut mime = ptr::null();
+            let found = unsafe { AMediaFormat_getString(reader.format.0, c"mime".as_ptr(), &mut mime) };
+            if found && unsafe { CStr::from_ptr(mime) }.to_string_lossy().starts_with(kind) {
+                check(unsafe { AMediaExtractor_selectTrack(raw, i) }, "Reading the recording")?;
+                return Ok(reader);
+            }
+        }
+        Err(format!("No {kind} track"))
+    }
+
+    /// Time of the current sample, or none at the end.
+    pub fn pts(&self) -> Option<i64> {
+        Some(unsafe { AMediaExtractor_getSampleTime(self.raw) }).filter(|&pts| pts >= 0)
+    }
+
+    pub fn sample(&mut self) -> Result<&[u8]> {
+        let size = unsafe { AMediaExtractor_getSampleSize(self.raw) }.max(0) as usize;
+        if self.buffer.len() < size {
+            self.buffer.resize(size, 0);
+        }
+        let read = unsafe { AMediaExtractor_readSampleData(self.raw, self.buffer.as_mut_ptr(), self.buffer.len()) };
+        if read <= 0 { Err("Reading the recording failed".into()) } else { Ok(&self.buffer[..read as usize]) }
+    }
+
+    pub fn advance(&mut self) {
+        unsafe { AMediaExtractor_advance(self.raw) };
     }
 }
 
@@ -251,22 +351,26 @@ impl Muxer {
 pub struct Track {
     muxer: Arc<Muxer>,
     index: Option<usize>,
-    last_pts: i64,
+    pub first_pts: i64,
+    pub last_pts: i64,
+    pub frames: usize,
+    /// Frames before the current encoder took over from another one.
+    pub turned: Option<usize>,
+    /// H.264 and H.265 parameter sets of an encoder that took over. The file only holds those of the first one.
+    config: Vec<u8>,
 }
 
 impl Track {
     pub fn new(muxer: Arc<Muxer>) -> Track {
-        Track { muxer, index: None, last_pts: -1 }
+        Track { muxer, index: None, first_pts: -1, last_pts: -1, frames: 0, turned: None, config: Vec::new() }
     }
 
     pub fn added(&self) -> bool {
         self.index.is_some()
     }
 
-    fn add(&mut self, format: &Format) -> Result<()> {
-        if self.added() {
-            return Ok(());
-        }
+    /// Adds the track without waiting for the other one.
+    pub fn register(&mut self, format: &Format) -> Result<()> {
         let mut state = self.muxer.state.lock().unwrap();
         let index = unsafe { AMediaMuxer_addTrack(self.muxer.raw, format.0) };
         if index < 0 {
@@ -274,19 +378,55 @@ impl Track {
         }
         self.index = Some(index as usize);
         state.added += 1;
-        self.muxer.settle(&mut state)?;
+        self.muxer.settle(&mut state)
+    }
+
+    fn add(&mut self, format: &Format) -> Result<()> {
+        if self.added() {
+            return Ok(());
+        }
+        self.register(format)?;
+        let mut state = self.muxer.state.lock().unwrap();
         while state.missing > 0 {
             state = self.muxer.ready.wait(state).unwrap();
         }
         if state.started { Ok(()) } else { Err("Muxer did not start".into()) }
     }
 
-    fn write(&mut self, data: *const u8, mut info: AMediaCodecBufferInfo) -> Result<()> {
+    fn set_config(&mut self, config: &[u8]) {
+        // Only parameter sets start like this. Other codecs repeat what matters in their key frames themselves.
+        if self.turned.is_some() && config.starts_with(&[0, 0, 0, 1]) {
+            self.config = config.to_vec();
+        }
+    }
+
+    fn write(&mut self, mut data: *const u8, mut info: AMediaCodecBufferInfo) -> Result<()> {
         let index = self.index.ok_or("Sample before format")?;
         // Frames captured around a pause can map to the same moment. The muxer needs rising times.
         info.presentationTimeUs = info.presentationTimeUs.max(self.last_pts + 1);
         self.last_pts = info.presentationTimeUs;
+        if self.frames == 0 {
+            self.first_pts = self.last_pts;
+        }
+        self.frames += 1;
+        let frame;
+        if info.flags & FLAG_KEY != 0 && !self.config.is_empty() {
+            // SAFETY: `write` gets a buffer with `size` bytes at `offset`.
+            let sample = unsafe { std::slice::from_raw_parts(data.add(info.offset as usize), info.size as usize) };
+            frame = [&self.config, sample].concat();
+            data = frame.as_ptr();
+            info.offset = 0;
+            info.size = frame.len() as i32;
+        }
         check(unsafe { AMediaMuxer_writeSampleData(self.muxer.raw, index, data, &info) }, "Writing the file")
+    }
+
+    /// Copies the current sample of a file.
+    pub fn copy(&mut self, reader: &mut Reader, pts: i64) -> Result<()> {
+        let flags = unsafe { AMediaExtractor_getSampleFlags(reader.raw) } & FLAG_KEY;
+        let data = reader.sample()?;
+        let info = AMediaCodecBufferInfo { offset: 0, size: data.len() as i32, presentationTimeUs: pts, flags };
+        self.write(data.as_ptr(), info)
     }
 
     /// Holds the last frame until `pts`. A static screen delivers no new frames.
