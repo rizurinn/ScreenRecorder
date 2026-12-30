@@ -8,6 +8,7 @@ Android screen recorder with custom resolution and frame rate, several video cod
   - `recorder.rs`: one recording, with a video and an audio thread
   - `media.rs`: wrappers over the NDK codecs, muxer and extractor
   - `reshape.rs`: makes the portrait start landscape when the phone was turned during a recording
+  - `mp4.rs`: swaps that start inside the finished file, so the rest is not copied. Has unit tests
   - `clock.rs`, `audio.rs`, `settings.rs`: pure logic, with unit tests
   - `store.rs`: settings and history in the Android preferences and database
   - `lib.rs`: the functions Kotlin calls

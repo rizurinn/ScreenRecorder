@@ -1,6 +1,7 @@
 #![cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod audio;
 mod clock;
+mod mp4;
 mod settings;
 
 #[cfg(target_os = "android")]
@@ -134,11 +135,11 @@ mod bridge {
 
     #[unsafe(no_mangle)]
     extern "system" fn Java_com_example_Core_turn(
-        mut env: JNIEnv, _: JClass, handle: jlong, screen_w: jint, screen_h: jint,
+        mut env: JNIEnv, _: JClass, handle: jlong, screen_w: jint, screen_h: jint, since_ms: jlong,
     ) {
         // SAFETY: as for `recorder`. Kotlin makes all calls before `stop` on its main thread, so nothing else has a reference.
         let recorder = unsafe { &mut *(handle as *mut Recorder) };
-        throwing(&mut env, (), |_| Ok(recorder.turn((screen_w, screen_h))?))
+        throwing(&mut env, (), |_| Ok(recorder.turn((screen_w, screen_h), since_ms * 1000)?))
     }
 
     #[unsafe(no_mangle)]

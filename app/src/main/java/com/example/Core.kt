@@ -65,9 +65,9 @@ object Core {
 
     /**
      * Makes a portrait recording landscape, with a new [surface], [width] and [height]. [stop] then brings
-     * the start of the video into the same shape. Detach the old surface from the display first.
+     * the start of the video into the same shape. [sinceMs] is the [elapsedMs] when the screen turned.
      */
-    @JvmStatic external fun turn(handle: Long, screenWidth: Int, screenHeight: Int)
+    @JvmStatic external fun turn(handle: Long, screenWidth: Int, screenHeight: Int, sinceMs: Long)
     @JvmStatic external fun pause(handle: Long)
     @JvmStatic external fun resume(handle: Long)
     @JvmStatic external fun elapsedMs(handle: Long): Long

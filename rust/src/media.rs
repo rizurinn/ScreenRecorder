@@ -17,6 +17,8 @@ const FLAG_CONFIG: u32 = 2;
 const FLAG_EOS: u32 = 4;
 const COLOR_FORMAT_SURFACE: i32 = 0x7F00_0789;
 const AAC_LC: i32 = 2;
+/// Asks a codec for all it can do.
+const FULL_SPEED: i32 = i16::MAX as i32;
 
 fn check(status: media_status_t, what: &str) -> Result<()> {
     if status == media_status_t::AMEDIA_OK { Ok(()) } else { Err(format!("{what} failed ({})", status.0)) }
@@ -95,7 +97,16 @@ impl Encoder {
     }
 
     pub fn video(codec: &Codec, v: Video) -> Result<(Encoder, Window)> {
-        let format = Format::new(codec.mime)
+        Encoder::video_at(codec, v, None)
+    }
+
+    /// For work that does not have to keep pace with the screen. By default codecs save power and run at the frame rate.
+    pub fn fast_video(codec: &Codec, v: Video) -> Result<(Encoder, Window)> {
+        Encoder::video_at(codec, v, Some(FULL_SPEED)).or_else(|_| Encoder::video(codec, v))
+    }
+
+    fn video_at(codec: &Codec, v: Video, rate: Option<i32>) -> Result<(Encoder, Window)> {
+        let mut format = Format::new(codec.mime)
             .int(c"width", v.width)
             .int(c"height", v.height)
             .int(c"color-format", COLOR_FORMAT_SURFACE)
@@ -104,6 +115,9 @@ impl Encoder {
             .int(c"i-frame-interval", 1)
             // The display feeds frames at its own refresh rate, so the encoder has to cap them.
             .float(c"max-fps-to-encoder", v.fps as f32);
+        if let Some(rate) = rate {
+            format = format.int(c"operating-rate", rate).int(c"priority", 1);
+        }
         let encoder = Encoder::configured(codec.mime, format)?;
         let mut window = ptr::null_mut();
         check(unsafe { AMediaCodec_createInputSurface(encoder.0, &mut window) }, "Encoder surface")?;
@@ -127,8 +141,14 @@ impl Encoder {
         Ok(encoder)
     }
 
-    /// A decoder that shows its frames on a window.
-    pub fn decoder(format: &Format, window: &Window) -> Result<Encoder> {
+    /// A fast decoder that shows its frames on a window.
+    pub fn decoder(format: &Format, window: &Window, fps: i32) -> Result<Encoder> {
+        // Some phones refuse a rate that is higher than they can reach.
+        Encoder::decoder_at(format, window, FULL_SPEED).or_else(|_| Encoder::decoder_at(format, window, fps))
+    }
+
+    fn decoder_at(format: &Format, window: &Window, rate: i32) -> Result<Encoder> {
+        unsafe { AMediaFormat_setInt32(format.0, c"operating-rate".as_ptr(), rate) };
         let mut mime = ptr::null();
         let codec = unsafe {
             AMediaFormat_getString(format.0, c"mime".as_ptr(), &mut mime);
@@ -166,9 +186,9 @@ impl Encoder {
     }
 
     /// Queues data. Returns false when the codec has no free buffer yet. No data means end of stream.
-    pub fn queue(&self, data: &[u8], pts: i64) -> Result<bool> {
+    pub fn queue(&self, data: &[u8], pts: i64, timeout_us: i64) -> Result<bool> {
         unsafe {
-            let index = AMediaCodec_dequeueInputBuffer(self.0, 10_000);
+            let index = AMediaCodec_dequeueInputBuffer(self.0, timeout_us);
             if index == AMEDIACODEC_INFO_TRY_AGAIN_LATER as isize {
                 return Ok(false);
             }
@@ -191,7 +211,7 @@ impl Encoder {
     }
 
     /// Moves encoded samples to the muxer until none is ready within the timeout. Returns true at end of stream.
-    pub fn drain(&self, out: &mut Track, timeout_us: i64, map: impl Fn(i64) -> i64) -> Result<bool> {
+    pub fn drain(&self, out: &mut Track, timeout_us: i64, mut map: impl FnMut(i64) -> i64) -> Result<bool> {
         loop {
             let mut info: AMediaCodecBufferInfo = unsafe { std::mem::zeroed() };
             let index = unsafe { AMediaCodec_dequeueOutputBuffer(self.0, &mut info, timeout_us) };

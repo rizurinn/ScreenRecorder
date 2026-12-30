@@ -61,6 +61,7 @@ pub struct Recorder {
     /// What the current encoder records. The size changes when the screen turns to landscape.
     pub video: Video,
     first: Video,
+    since: i64,
     pub codec: String,
     pub window: Window,
     pub path: PathBuf,
@@ -147,6 +148,7 @@ impl Recorder {
         Ok(Recorder {
             video,
             first: video,
+            since: 0,
             codec: config.codec,
             window,
             path,
@@ -168,13 +170,14 @@ impl Recorder {
     }
 
     /// Makes a portrait recording landscape from here on. `stop` brings the start into the same shape.
-    /// After an error the old size stays in use. The display must not draw on the old surface any more.
-    pub fn turn(&mut self, screen: (i32, i32)) -> Result<()> {
+    /// After an error the old size stays in use. `since` is the recording time when the screen turned.
+    pub fn turn(&mut self, screen: (i32, i32), since: i64) -> Result<()> {
         let (video, (encoder, window)) = open(&Codec::from_name(&self.codec), self.video, screen)?;
         let encoder = Arc::new(encoder);
         *self.shared.next.lock().unwrap() = Some(encoder.clone());
         self.encoder.end_video();
         (self.video, self.encoder, self.window) = (video, encoder, window);
+        self.since = since;
         Ok(())
     }
 
@@ -193,7 +196,7 @@ impl Recorder {
         let codec = Codec::from_name(&self.codec);
         let turn = track.as_ref().and_then(|t| {
             let lead = t.turned.filter(|&lead| t.frames > lead)?;
-            Some(Turn { lead, from: self.first, to: self.video, start: t.first_pts, end })
+            Some(Turn { lead, frames: t.frames, from: self.first, to: self.video, start: t.first_pts, since: self.since, end })
         });
         if let Some(thread) = self.audio_thread {
             let _ = thread.join();
@@ -234,11 +237,17 @@ pub fn size(path: &Path) -> u64 {
 }
 
 fn record_video(shared: &Shared, mut encoder: Arc<Encoder>, mut track: Track) -> Track {
+    let mut previous = None;
     loop {
         let mut waits = 0;
         // An encoder that ignores the end of stream must not block the next one or the stop for ever.
         while waits < 3 {
-            match encoder.drain(&mut track, 1_000_000, |ts| shared.clock.lock().unwrap().map(ts)) {
+            let time = |ts| {
+                // The first frame shows that the display has left the old surface. Closing it earlier can stop the picture.
+                previous = None;
+                shared.clock.lock().unwrap().map(ts)
+            };
+            match encoder.drain(&mut track, 1_000_000, time) {
                 Ok(false) => {
                     let ending = shared.stopping.load(Ordering::Relaxed) || !shared.next.lock().unwrap().is_none();
                     waits += ending as i32;
@@ -252,7 +261,7 @@ fn record_video(shared: &Shared, mut encoder: Arc<Encoder>, mut track: Track) ->
         }
         match shared.next.lock().unwrap().take() {
             Some(next) => {
-                encoder = next;
+                previous = Some(std::mem::replace(&mut encoder, next));
                 track.turned = Some(track.frames);
             }
             None => return track,
@@ -273,7 +282,7 @@ impl Sink {
         match self {
             Sink::Wav(file) => file.write_all(bytes).map_err(|e| e.to_string()),
             Sink::Track(encoder, track) => {
-                while !encoder.queue(bytes, written * 1_000_000 / RATE as i64)? {
+                while !encoder.queue(bytes, written * 1_000_000 / RATE as i64, 10_000)? {
                     encoder.drain(track, 0, |ts| ts)?;
                 }
                 encoder.drain(track, 0, |ts| ts).map(|_| ())

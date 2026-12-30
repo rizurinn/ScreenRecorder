@@ -96,6 +96,12 @@ pub fn placement(from: Video, to: Video) -> (i32, i32, i32, i32) {
     ((to.width - width) / 2, 0, width, to.height)
 }
 
+/// The same for a landscape picture inside a portrait one: enlarged until it fills the frame, without the bars.
+pub fn enlarged(from: Video, to: Video) -> (i32, i32, i32, i32) {
+    let height = to.width * from.height / from.width;
+    (0, (to.height - height) / 2, to.width, height)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +133,7 @@ mod tests {
         let v = |width, height| Video { width, height, ..V };
         assert_eq!(placement(v(864, 1920), v(1920, 864)), (766, 0, 388, 864));
         assert_eq!(placement(v(720, 1280), v(1280, 720)), (437, 0, 405, 720));
+        assert_eq!(enlarged(v(864, 1920), v(1920, 864)), (0, -1701, 1920, 4266));
     }
 
     #[test]

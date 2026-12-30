@@ -1,7 +1,9 @@
 //! Puts the portrait start of a recording into the landscape frame of the rest, so the file has one size.
 
 use crate::media::{Encoder, Muxer, Output, Reader, Result, Track, Window};
-use crate::settings::{Codec, Video, placement};
+use crate::mp4;
+use crate::recorder::log;
+use crate::settings::{Codec, Video, enlarged, placement};
 use jni::JNIEnv;
 use jni::objects::JObject;
 use ndk_sys::*;
@@ -16,12 +18,16 @@ use std::{ptr, thread};
 pub struct Turn {
     /// Frames before the screen turned.
     pub lead: usize,
+    /// All frames.
+    pub frames: usize,
     /// Size of those frames.
     pub from: Video,
     /// Size of all later frames, and of the result.
     pub to: Video,
     /// Recording time of the first frame. Not every Android version reads it back from the file.
     pub start: i64,
+    /// Recording time when the screen turned. The recorder follows a little later.
+    pub since: i64,
     pub end: i64,
 }
 
@@ -29,10 +35,19 @@ pub struct Turn {
 pub fn to_landscape(env: &mut JNIEnv, path: &Path, codec: &Codec, turn: &Turn) -> Result<()> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let new = path.with_file_name(format!("New_{name}"));
-    let result = rewrite(env, path, &new, codec, turn).and_then(|_| fs::rename(&new, path).map_err(|e| e.to_string()));
-    if result.is_err() {
-        let _ = fs::remove_file(&new);
+    // Replacing only the start is faster, but the old start keeps its place in the file. So not when it is most of it.
+    let mut done = false;
+    if !codec.webm && turn.lead * 2 < turn.frames {
+        let result = rewrite(env, path, &new, codec, turn, false);
+        let result = result.and_then(|_| mp4::replace_start(path, &new, turn.lead));
+        done = result.inspect_err(|e| log(&format!("Copying the whole video instead: {e}"))).is_ok();
     }
+    let mut result = Ok(());
+    if !done {
+        result = rewrite(env, path, &new, codec, turn, true)
+            .and_then(|_| fs::rename(&new, path).map_err(|e| e.to_string()));
+    }
+    let _ = fs::remove_file(&new);
     result
 }
 
@@ -47,9 +62,10 @@ fn copy_audio(audio: &mut Option<(Reader, Track)>, until: i64) -> Result<()> {
     Ok(())
 }
 
-fn rewrite(env: &mut JNIEnv, from: &Path, to: &Path, codec: &Codec, turn: &Turn) -> Result<()> {
+/// Writes the reshaped start to a new file, and with `whole` everything after it and the sound too.
+fn rewrite(env: &mut JNIEnv, from: &Path, to: &Path, codec: &Codec, turn: &Turn, whole: bool) -> Result<()> {
     let mut video = Reader::open(from, "video/")?;
-    let audio = Reader::open(from, "audio/").ok();
+    let audio = if whole { Reader::open(from, "audio/").ok() } else { None };
     let file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(to);
     let muxer = Arc::new(Muxer::new(file.map_err(|e| e.to_string())?, codec.webm, 1 + audio.is_some() as usize)?);
     let mut audio = match audio {
@@ -65,22 +81,24 @@ fn rewrite(env: &mut JNIEnv, from: &Path, to: &Path, codec: &Codec, turn: &Turn)
     out.turned = Some(0);
     let shift = turn.start - video.pts().unwrap_or(0);
 
-    let (encoder, window) = Encoder::video(codec, turn.to)?;
+    let (encoder, window) = Encoder::fast_video(codec, turn.to)?;
     let painter = Painter::new(env, window, turn)?;
-    let decoder = Encoder::decoder(&video.format, &painter.input)?;
+    let decoder = Encoder::decoder(&video.format, &painter.input, turn.from.fps)?;
     let (mut sent, mut progress) = (0, Instant::now());
     loop {
-        if sent < turn.lead {
+        while sent < turn.lead {
             // A frame at 0 would look like "no frame yet" to the painter.
             let pts = (video.pts().ok_or("The recording is shorter than expected")? + shift).max(1);
-            if decoder.queue(video.sample()?, pts)? {
-                video.advance();
-                sent += 1;
+            if !decoder.queue(video.sample()?, pts, 0)? {
+                break;
             }
-        } else if sent == turn.lead && decoder.queue(&[], 0)? {
+            video.advance();
             sent += 1;
         }
-        match decoder.render(if sent > turn.lead { 10_000 } else { 0 })? {
+        if sent == turn.lead && decoder.queue(&[], 0, 0)? {
+            sent += 1;
+        }
+        match decoder.render(10_000)? {
             Output::Frame(pts) => {
                 painter.draw(pts)?;
                 progress = Instant::now();
@@ -106,6 +124,9 @@ fn rewrite(env: &mut JNIEnv, from: &Path, to: &Path, codec: &Codec, turn: &Turn)
         return Err("No frames before the turn".into());
     }
 
+    if !whole {
+        return muxer.stop();
+    }
     while let Some(pts) = video.pts() {
         out.copy(&mut video, pts + shift)?;
         video.advance();
@@ -178,13 +199,15 @@ struct Painter {
     matrix: i32,
     present: extern "C" fn(Handle, Handle, i64) -> u32,
     size: Video,
-    place: (i32, i32, i32, i32),
+    /// Where the picture goes before and after the screen turned.
+    places: [(i32, i32, i32, i32); 2],
+    since: i64,
+    distance: i32,
     _output: Window,
 }
 
 impl Painter {
     fn new(env: &mut JNIEnv, output: Window, turn: &Turn) -> Result<Painter> {
-        let place = placement(turn.from, turn.to);
         // SAFETY: plain EGL and GL calls on this thread, with pointers that live for the whole call.
         unsafe {
             let display = eglGetDisplay(ptr::null_mut());
@@ -217,7 +240,6 @@ impl Painter {
             glUseProgram(program);
             glVertexAttribPointer(0, 2, 0x1406, 0, 0, CORNERS.as_ptr());
             glEnableVertexAttribArray(0);
-            glUniform2f(glGetUniformLocation(program, c"d".as_ptr()), 0.25 / place.2 as f32, 0.25 / place.3 as f32);
 
             let mut name = 0;
             glGenTextures(1, &mut name);
@@ -237,7 +259,9 @@ impl Painter {
                 matrix: glGetUniformLocation(program, c"m".as_ptr()),
                 present: std::mem::transmute::<Handle, extern "C" fn(Handle, Handle, i64) -> u32>(present),
                 size: turn.to,
-                place,
+                places: [placement(turn.from, turn.to), enlarged(turn.from, turn.to)],
+                since: turn.since,
+                distance: glGetUniformLocation(program, c"d".as_ptr()),
                 _output: output,
             })
         }
@@ -263,7 +287,9 @@ impl Painter {
             glUniformMatrix4fv(self.matrix, 1, 0, matrix.as_ptr());
             glViewport(0, 0, self.size.width, self.size.height);
             glClear(0x4000);
-            glViewport(self.place.0, self.place.1, self.place.2, self.place.3);
+            let (x, y, width, height) = self.places[(pts >= self.since) as usize];
+            glUniform2f(self.distance, 0.25 / width as f32, 0.25 / height as f32);
+            glViewport(x, y, width, height);
             glDrawArrays(5, 0, 4);
             (self.present)(self.display, self.surface, pts * 1000);
             if eglSwapBuffers(self.display, self.surface) == 0 {

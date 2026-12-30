@@ -80,6 +80,7 @@ class ScreenRecordService : Service() {
     private var display: VirtualDisplay? = null
     private var audioRecords = emptyList<AudioRecord>()
     private var turned = false
+    private var landscapeSince = 0L
     private val turn = Runnable { makeLandscape() }
 
     private val screenListener = object : DisplayManager.DisplayListener {
@@ -224,7 +225,8 @@ class ScreenRecordService : Service() {
             main.removeCallbacks(turn)
         } else if (!main.hasCallbacks(turn)) {
             // Tilting the phone by accident must not change the video.
-            main.postDelayed(turn, 1500)
+            landscapeSince = elapsedMs()
+            main.postDelayed(turn, 1000)
         }
     }
 
@@ -232,9 +234,8 @@ class ScreenRecordService : Service() {
         if (handle == 0L) return
         turned = true
         val screen = Core.screen(this)
-        display?.surface = null
         try {
-            Core.turn(handle, screen.widthPixels, screen.heightPixels)
+            Core.turn(handle, screen.widthPixels, screen.heightPixels, landscapeSince)
         } catch (e: Exception) {
             Log.e(TAG, "Recording stays portrait", e)
         }
