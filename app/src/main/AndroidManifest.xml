@@ -38,6 +38,13 @@
         </activity>
 
         <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Settings"
+            android:theme="@style/Theme.MyApplication"
+            android:windowSoftInputMode="adjustPan" />
+
+        <activity
             android:name=".ui.QuickSettingsDialogActivity"
             android:exported="false"
             android:theme="@style/Theme.TranslucentDialog" />

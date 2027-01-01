@@ -43,6 +43,11 @@ abstract class RecordActivity : Activity() {
 
     protected fun saveSettings() = Core.saveSettings(Core.prefs(this), settings)
 
+    /** Picks up settings changed on another screen. */
+    protected fun reloadSettings() {
+        settings = Core.loadSettings(this)
+    }
+
     protected fun stopRecording() = send(ScreenRecordService.ACTION_STOP)
 
     protected fun send(action: String) {
