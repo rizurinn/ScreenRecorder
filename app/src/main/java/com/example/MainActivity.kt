@@ -3,18 +3,12 @@ package com.example
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
 import android.widget.BaseAdapter
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ListView
-import android.widget.Spinner
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -37,16 +31,11 @@ class MainActivity : RecordActivity() {
         setContentView(R.layout.main)
         root = findViewById(android.R.id.content)
         val list = findViewById<ListView>(R.id.list)
-        // Phones show everything in one list. Wide screens have the settings beside it.
-        if (findViewById<View>(R.id.settings) == null) {
+        // Phones show the record card in the list. Wide screens have it beside the history.
+        if (findViewById<View>(R.id.badge) == null) {
             list.addHeaderView(layoutInflater.inflate(R.layout.header, list, false), null, false)
         }
         list.adapter = history
-
-        setUpResolution()
-        setUpFps()
-        setUpCodec()
-        setUpAudio()
 
         findViewById<View>(R.id.start).setOnClickListener { requestRecording() }
         findViewById<View>(R.id.stop).setOnClickListener { stopRecording() }
@@ -55,6 +44,20 @@ class MainActivity : RecordActivity() {
             send(if (paused) ScreenRecordService.ACTION_RESUME else ScreenRecordService.ACTION_PAUSE)
         }
         findViewById<View>(R.id.clear).setOnClickListener { delete(recordings) }
+        findViewById<View>(R.id.open_settings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        findViewById<View>(R.id.open_about).setOnClickListener {
+            startActivity(Intent(this, AboutActivity::class.java))
+        }
+        findViewById<View>(R.id.summary).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+    }
+
+    override fun onStart() {
+        reloadSettings()
+        super.onStart()
     }
 
     override fun onStop() {
@@ -62,113 +65,15 @@ class MainActivity : RecordActivity() {
         super.onStop()
     }
 
-    private fun setUpResolution() {
-        val aspect = Core.aspect(this)
-        val width = findViewById<EditText>(R.id.width)
-        val height = findViewById<EditText>(R.id.height)
-        val custom = findViewById<View>(R.id.custom_resolution)
-        val select = chips(R.id.res_1080 to 1080, R.id.res_720 to 720, R.id.res_480 to 480, R.id.res_custom to 0) {
-            custom.visibility = if (it == 0) View.VISIBLE else View.GONE
-            if (it != 0) {
-                width.setText(it.toString())
-                height.setText(Core.presetHeight(it, aspect).toString())
-            }
+    private fun showSummary() {
+        val audio = when (settings.audio) {
+            "None" -> "Mute"
+            "Mic" -> "Microphone"
+            "Internal" -> "Device Audio"
+            else -> "Mic & Device"
         }
-        val isPreset = settings.width in intArrayOf(1080, 720, 480) &&
-            settings.height == Core.presetHeight(settings.width, aspect)
-        select(if (isPreset) settings.width else 0)
-        custom.visibility = if (isPreset) View.GONE else View.VISIBLE
-        bind(width, settings.width) { settings.width = it ?: 1080 }
-        bind(height, settings.height) { settings.height = it ?: 1920 }
-    }
-
-    private fun setUpFps() {
-        val fps = findViewById<EditText>(R.id.fps)
-        val custom = findViewById<View>(R.id.custom_fps)
-        val select = chips(R.id.fps_60 to 60, R.id.fps_30 to 30, R.id.fps_24 to 24, R.id.fps_custom to 0) {
-            custom.visibility = if (it == 0) View.VISIBLE else View.GONE
-            if (it != 0) fps.setText(it.toString())
-        }
-        val isPreset = settings.fps in intArrayOf(60, 30, 24)
-        select(if (isPreset) settings.fps else 0)
-        custom.visibility = if (isPreset) View.GONE else View.VISIBLE
-        bind(fps, settings.fps) { settings.fps = it ?: 30 }
-    }
-
-    private fun bind(field: EditText, value: Int, onChange: (Int?) -> Unit) {
-        // The settings are the only saved state. Restoring old field text would overwrite them.
-        field.isSaveEnabled = false
-        field.setText(value.toString())
-        field.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable) {
-                onChange(s.toString().toIntOrNull())
-                saveSettings()
-            }
-        })
-    }
-
-    private fun setUpCodec() {
-        val spinner = findViewById<Spinner>(R.id.codec)
-        spinner.isSaveEnabled = false
-        spinner.adapter = object : BaseAdapter() {
-            override fun getCount() = CODECS.size
-            override fun getItem(position: Int) = CODECS[position]
-            override fun getItemId(position: Int) = position.toLong()
-            override fun areAllItemsEnabled() = false
-            override fun isEnabled(position: Int) = CODECS[position].encode != "—"
-
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup) =
-                row(position, convertView, parent, false)
-
-            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup) =
-                row(position, convertView, parent, true)
-
-            private fun row(position: Int, reused: View?, parent: ViewGroup, description: Boolean): View {
-                val view = reused ?: layoutInflater.inflate(R.layout.codec, parent, false)
-                val codec = CODECS[position]
-                view.findViewById<TextView>(R.id.name).text = codec.name
-                val support = "Decode: ${codec.decode} · Encode: ${codec.encode}"
-                view.findViewById<TextView>(R.id.info).text =
-                    if (description) "$support\n${codec.description}" else support
-                view.alpha = if (isEnabled(position)) 1f else 0.4f
-                return view
-            }
-        }
-        spinner.setSelection(CODECS.indexOfFirst { it.name == settings.codec }.coerceAtLeast(0))
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>, view: View?, position: Int, id: Long) {
-                if (CODECS[position].name == settings.codec) return
-                settings.codec = CODECS[position].name
-                saveSettings()
-            }
-
-            override fun onNothingSelected(parent: AdapterView<*>) {}
-        }
-    }
-
-    private fun setUpAudio() {
-        val header = findViewById<TextView>(R.id.audio_header)
-        fun showIcon() = header.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            if (settings.audio == "None") R.drawable.ic_mute else R.drawable.ic_mic, 0, 0, 0
-        )
-        chips(
-            R.id.audio_none to "None", R.id.audio_mic to "Mic",
-            R.id.audio_internal to "Internal", R.id.audio_both to "Both",
-        ) {
-            settings.audio = it
-            saveSettings()
-            showIcon()
-        }(settings.audio)
-        showIcon()
-        val merge = findViewById<Switch>(R.id.merge)
-        merge.isSaveEnabled = false
-        merge.isChecked = settings.merge
-        merge.setOnCheckedChangeListener { _, checked ->
-            settings.merge = checked
-            saveSettings()
-        }
+        findViewById<TextView>(R.id.summary).text =
+            "${settings.width}p · ${settings.fps} FPS · ${settings.codec} · $audio"
     }
 
     override fun onStateChanged() {
@@ -182,15 +87,13 @@ class MainActivity : RecordActivity() {
             findViewById<View>(id).visibility = if (visible) View.VISIBLE else View.GONE
         }
 
-        val panel = findViewById<View>(R.id.settings)
-        if (panel.isEnabled != idle) setEnabled(panel, idle)
-        panel.alpha = if (idle) 1f else 0.6f
-        show(R.id.locked, !idle)
+        showSummary()
         show(R.id.badge, recording)
         show(R.id.controls, recording)
         show(R.id.ready_icon, idle)
         show(R.id.start, idle)
         show(R.id.progress, processing)
+        show(R.id.summary, idle)
 
         val status = findViewById<TextView>(R.id.status)
         status.textSize = if (recording) 45f else 22f
@@ -199,7 +102,7 @@ class MainActivity : RecordActivity() {
         when {
             idle -> {
                 status.text = "Ready to Record"
-                detail.text = "Tap below to grant screen projection and start capturing. " +
+                detail.text = "Tap the button below to grant screen projection and start capturing. " +
                     "Adjust the settings to match your device for best performance."
             }
             processing -> {
@@ -258,7 +161,8 @@ class MainActivity : RecordActivity() {
             val kb = recording.size / 1024.0
             val size = if (kb < 1024) "${number.format(kb)} KB" else "${number.format(kb / 1024)} MB"
             view.findViewById<TextView>(R.id.name).text = recording.name
-            view.findViewById<TextView>(R.id.info).text = "${date.format(Date(recording.timestamp))} · $size · " +
+            view.findViewById<TextView>(R.id.info).text = "${date.format(Date(recording.timestamp))} · $size"
+            view.findViewById<TextView>(R.id.info_tech).text =
                 "${recording.resolution} · ${recording.fps} FPS · ${recording.encoder}"
             view.findViewById<View>(R.id.play).setOnClickListener { open(recording, false) }
             view.findViewById<View>(R.id.share).setOnClickListener { open(recording, true) }
@@ -285,21 +189,5 @@ class MainActivity : RecordActivity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "No player found for this file.", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private class Codec(val name: String, val decode: String, val encode: String, val description: String)
-
-    private companion object {
-        /** The names are stored in the settings and known to the Rust library. */
-        val CODECS = arrayOf(
-            Codec("H.264 / AVC", "HW", "HW", "Highly compatible, hardware accelerated."),
-            Codec("H.265 / HEVC", "HW", "HW", "Modern efficient format, smaller file."),
-            Codec("VP9", "HW", "SW", "High compression, software encoded."),
-            Codec("VP8", "SW", "SW", "WebM format target, lightweight."),
-            Codec("AV1", "SW", "SW", "Next-gen compression, software based."),
-            Codec("MPEG-4 Visual", "SW", "SW", "Legacy video standard, software."),
-            Codec("H.263", "SW", "SW", "Vintage 3GP standard, software."),
-            Codec("WMV", "SW", "—", "Windows Media Video decoder only."),
-        )
     }
 }

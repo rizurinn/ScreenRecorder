@@ -60,12 +60,18 @@
         android:gravity="center"
         android:textSize="14sp" />
 
-    <Button
-        android:id="@+id/start"
-        style="@style/Action"
+    <TextView
+        android:id="@+id/summary"
+        style="@style/Body"
         android:layout_width="match_parent"
-        android:layout_marginTop="16dp"
-        android:text="Start Recording" />
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:drawableEnd="@drawable/ic_chevron"
+        android:drawablePadding="4dp"
+        android:drawableTint="@color/on_surface_variant"
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:text="1080p · 30 FPS · H.264 / AVC · None" />
 
     <LinearLayout
         android:id="@+id/controls"
