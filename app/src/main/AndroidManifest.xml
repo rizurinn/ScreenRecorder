@@ -45,6 +45,12 @@
             android:windowSoftInputMode="adjustPan" />
 
         <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:label="About"
+            android:theme="@style/Theme.MyApplication" />
+
+        <activity
             android:name=".ui.QuickSettingsDialogActivity"
             android:exported="false"
             android:theme="@style/Theme.TranslucentDialog" />
