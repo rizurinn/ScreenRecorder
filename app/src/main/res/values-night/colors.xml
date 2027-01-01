@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Fixed palette: same look on every phone, no Monet. -->
 <resources>
-    <color name="primary">#AAC7FF</color>
-    <color name="on_primary">#0A305F</color>
-    <color name="selected">#3E4759</color>
-    <color name="on_selected">#DAE2F9</color>
-    <color name="surface">#111318</color>
-    <color name="card">#1D2024</color>
-    <color name="on_surface">#E2E2E9</color>
-    <color name="on_surface_variant">#C4C6D0</color>
-    <color name="outline">#8E9099</color>
-    <color name="error">#FFB4AB</color>
-    <color name="on_error">#690005</color>
-    <color name="error_container">#93000A</color>
+    <color name="primary">#7FA2FF</color>
+    <color name="on_primary">#0B1B3D</color>
+    <color name="selected">#233561</color>
+    <color name="on_selected">#CFDCFF</color>
+    <color name="surface">#0F1115</color>
+    <color name="card">#1B1E24</color>
+    <color name="on_surface">#ECEEF2</color>
+    <color name="on_surface_variant">#9AA1AD</color>
+    <color name="outline">#3A3F4A</color>
+    <color name="divider">#272B33</color>
+    <color name="error">#FF8A8E</color>
+    <color name="on_error">#3B0A0C</color>
+    <color name="error_container">#3B1518</color>
     <color name="on_error_container">#FFDAD6</color>
+    <color name="accent_tint">#267FA2FF</color>
 </resources>

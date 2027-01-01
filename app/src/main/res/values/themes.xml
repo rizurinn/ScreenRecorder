@@ -19,10 +19,33 @@
         <item name="android:backgroundDimEnabled">true</item>
     </style>
 
+    <style name="PageTitle">
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">@color/on_surface</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
     <style name="Title">
         <item name="android:textSize">16sp</item>
         <item name="android:textColor">@color/on_surface</item>
         <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="RowTitle" parent="Title" />
+
+    <style name="RowSubtitle" parent="Body">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+
+    <style name="GroupLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/on_surface_variant</item>
     </style>
 
     <style name="Header" parent="Title">
@@ -35,17 +58,31 @@
     </style>
 
     <style name="Body">
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">13sp</item>
         <item name="android:textColor">@color/on_surface_variant</item>
     </style>
 
     <style name="Card">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
         <item name="android:background">@drawable/card</item>
         <item name="android:orientation">vertical</item>
         <item name="android:padding">16dp</item>
+    </style>
+
+    <style name="Row">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
     </style>
 
     <style name="ChipRow">
@@ -79,7 +116,7 @@
     </style>
 
     <style name="IconAction">
-        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
         <item name="android:scaleType">center</item>
