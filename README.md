@@ -12,7 +12,7 @@ Android screen recorder with custom resolution and frame rate, several video cod
   - `clock.rs`, `audio.rs`, `settings.rs`: pure logic, with unit tests
   - `store.rs`: settings and history in the Android preferences and database
   - `lib.rs`: the functions Kotlin calls
-- `app/src/main/java/com/example/`: a thin Kotlin shell for what Android only offers there.
+- `app/src/main/java/dev/rizurinn/rustcorder/`: a thin Kotlin shell for what Android only offers there.
   - `Core.kt`: declares the Rust functions
   - `MainActivity.kt`, `SettingsActivity.kt`, `AboutActivity.kt`, `ui/QuickSettingsDialogActivity.kt`: the screens (Home, Settings, About, the Quick Settings dialog)
   - `Codecs.kt`: the codecs listed in Settings

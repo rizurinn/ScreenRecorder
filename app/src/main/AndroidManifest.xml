@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <attribution android:tag="default" android:label="@string/app_name" />
-    <attribution android:tag="com.aistudio.screenrecorder.hxptkd" android:label="@string/app_name" />
+    <attribution android:tag="dev.rizurinn.rustcorder" android:label="@string/app_name" />
     <attribution android:tag="screen_recorder" android:label="@string/app_name" />
 
     <!-- Permissions for Screen Recording and notification management -->

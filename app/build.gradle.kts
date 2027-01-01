@@ -4,12 +4,12 @@ import org.gradle.process.ExecOperations
 plugins { alias(libs.plugins.android.application) }
 
 android {
-  namespace = "com.example"
+  namespace = "dev.rizurinn.rustcorder"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
   ndkVersion = "28.2.13676358"
 
   defaultConfig {
-    applicationId = "com.aistudio.screenrecorder.hxptkd"
+    applicationId = "dev.rizurinn.rustcorder"
     minSdk = 29
     targetSdk = 36
     versionCode = 1
@@ -29,6 +29,17 @@ android {
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
+    }
+  }
+
+  // One APK per ABI. The emulator ABI is only added with -PwithX86.
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "armeabi-v7a")
+      if (providers.gradleProperty("withX86").isPresent) include("x86_64")
+      isUniversalApk = false
     }
   }
 

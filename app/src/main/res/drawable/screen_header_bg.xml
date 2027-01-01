@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Page background whose soft accent glow also sits behind the status bar, so there is no visible band. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="@color/surface" />
+        </shape>
+    </item>
+    <item
+        android:height="180dp"
+        android:gravity="top">
+        <shape>
+            <gradient
+                android:angle="270"
+                android:startColor="@color/accent_tint"
+                android:endColor="@color/surface" />
+        </shape>
+    </item>
+</layer-list>

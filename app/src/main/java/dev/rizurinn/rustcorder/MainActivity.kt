@@ -1,4 +1,4 @@
-package com.example
+package dev.rizurinn.rustcorder
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -12,8 +12,8 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
-import com.example.service.ScreenRecordService
-import com.example.service.ScreenRecordService.State
+import dev.rizurinn.rustcorder.service.ScreenRecordService
+import dev.rizurinn.rustcorder.service.ScreenRecordService.State
 import java.io.File
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
@@ -44,9 +44,6 @@ class MainActivity : RecordActivity() {
             send(if (paused) ScreenRecordService.ACTION_RESUME else ScreenRecordService.ACTION_PAUSE)
         }
         findViewById<View>(R.id.clear).setOnClickListener { delete(recordings) }
-        findViewById<View>(R.id.open_settings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
         findViewById<View>(R.id.open_about).setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
         }

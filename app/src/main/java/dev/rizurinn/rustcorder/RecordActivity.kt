@@ -1,4 +1,4 @@
-package com.example
+package dev.rizurinn.rustcorder
 
 import android.Manifest
 import android.app.Activity
@@ -11,7 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.RadioButton
 import android.widget.Toast
-import com.example.service.ScreenRecordService
+import dev.rizurinn.rustcorder.service.ScreenRecordService
 
 /** Screen that shows the recording settings and can start a recording. */
 abstract class RecordActivity : Activity() {

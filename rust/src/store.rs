@@ -35,7 +35,7 @@ pub fn load_settings<'a>(env: &mut JNIEnv<'a>, prefs: &JObject, aspect: f64) -> 
     let audio = get_string(env, prefs, "audio_source", if mic { "Mic" } else { "None" })?;
     let merge = get_bool(env, prefs, "merge_audio_video", true)?;
     env.new_object(
-        "com/example/Settings",
+        "dev/rizurinn/rustcorder/Settings",
         "(IIILjava/lang/String;ILjava/lang/String;Z)V",
         &[
             width.into(), height.into(), fps.into(), (&codec).into(), bitrate.into(), (&audio).into(), merge.into(),
@@ -120,7 +120,7 @@ pub fn history<'a>(env: &mut JNIEnv<'a>, db: &JObject) -> Result<JObjectArray<'a
     let sig = "(Ljava/lang/String;[Ljava/lang/String;)Landroid/database/Cursor;";
     let cursor = env.call_method(db, "rawQuery", sig, &[(&sql).into(), JValue::Object(&JObject::null())])?.l()?;
     let count = env.call_method(&cursor, "getCount", "()I", &[])?.i()?;
-    let rows = env.new_object_array(count, "com/example/Recording", JObject::null())?;
+    let rows = env.new_object_array(count, "dev/rizurinn/rustcorder/Recording", JObject::null())?;
     for i in 0..count {
         env.with_local_frame(16, |env| {
             env.call_method(&cursor, "moveToNext", "()Z", &[])?;
@@ -133,7 +133,7 @@ pub fn history<'a>(env: &mut JNIEnv<'a>, db: &JObject) -> Result<JObjectArray<'a
             };
             let (path, name, resolution, encoder) = (text(1)?, text(2)?, text(3)?, text(5)?);
             let row = env.new_object(
-                "com/example/Recording",
+                "dev/rizurinn/rustcorder/Recording",
                 "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;JJ)V",
                 &[
                     id.into(), (&path).into(), (&name).into(), (&resolution).into(), fps.into(), (&encoder).into(),

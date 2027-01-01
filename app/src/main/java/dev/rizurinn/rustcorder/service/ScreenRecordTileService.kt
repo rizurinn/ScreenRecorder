@@ -1,4 +1,4 @@
-package com.example.service
+package dev.rizurinn.rustcorder.service
 
 import android.app.PendingIntent
 import android.content.Intent
@@ -23,7 +23,7 @@ class ScreenRecordTileService : TileService() {
             }
             startService(stopIntent)
         } else {
-            val launchIntent = Intent(this, com.example.ui.QuickSettingsDialogActivity::class.java).apply {
+            val launchIntent = Intent(this, dev.rizurinn.rustcorder.ui.QuickSettingsDialogActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

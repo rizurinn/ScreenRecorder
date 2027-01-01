@@ -1,4 +1,4 @@
-package com.example.ui
+package dev.rizurinn.rustcorder.ui
 
 import android.content.Context
 import android.util.AttributeSet

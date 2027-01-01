@@ -1,4 +1,4 @@
-package com.example.service
+package dev.rizurinn.rustcorder.service
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -31,10 +31,10 @@ import android.text.format.DateUtils
 import android.util.Log
 import android.view.Display
 import android.widget.Toast
-import com.example.Core
-import com.example.MainActivity
-import com.example.R
-import com.example.Settings
+import dev.rizurinn.rustcorder.Core
+import dev.rizurinn.rustcorder.MainActivity
+import dev.rizurinn.rustcorder.R
+import dev.rizurinn.rustcorder.Settings
 import java.io.File
 
 /** Owns the Android side of a recording. Encoding, mixing and saving happen in [Core]. */
@@ -50,10 +50,10 @@ class ScreenRecordService : Service() {
         /** Must match `RATE` in `rust/src/audio.rs`. */
         private const val SAMPLE_RATE = 48000
 
-        const val ACTION_START = "com.example.service.ACTION_START"
-        const val ACTION_STOP = "com.example.service.ACTION_STOP"
-        const val ACTION_PAUSE = "com.example.service.ACTION_PAUSE"
-        const val ACTION_RESUME = "com.example.service.ACTION_RESUME"
+        const val ACTION_START = "dev.rizurinn.rustcorder.service.ACTION_START"
+        const val ACTION_STOP = "dev.rizurinn.rustcorder.service.ACTION_STOP"
+        const val ACTION_PAUSE = "dev.rizurinn.rustcorder.service.ACTION_PAUSE"
+        const val ACTION_RESUME = "dev.rizurinn.rustcorder.service.ACTION_RESUME"
         const val EXTRA_RESULT_DATA = "EXTRA_RESULT_DATA"
 
         // Main thread only, like everything else here.

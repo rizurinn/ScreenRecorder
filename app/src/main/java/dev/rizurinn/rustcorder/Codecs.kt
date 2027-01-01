@@ -1,4 +1,4 @@
-package com.example
+package dev.rizurinn.rustcorder
 
 /** A video codec offered in Settings. [name] is stored in the settings and known to the Rust library. */
 internal class Codec(val name: String, val decode: String, val encode: String, val description: String)

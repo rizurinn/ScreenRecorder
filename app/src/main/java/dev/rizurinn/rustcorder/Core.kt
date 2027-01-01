@@ -1,4 +1,4 @@
-package com.example
+package dev.rizurinn.rustcorder
 
 import android.content.Context
 import android.content.SharedPreferences

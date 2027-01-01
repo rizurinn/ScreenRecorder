@@ -13,7 +13,7 @@ mod reshape;
 #[cfg(target_os = "android")]
 mod store;
 
-/// The native methods of `com.example.Core`.
+/// The native methods of `dev.rizurinn.rustcorder.Core`.
 #[cfg(target_os = "android")]
 mod bridge {
     use crate::recorder::{Config, Recorder, Sources, size};
@@ -57,39 +57,39 @@ mod bridge {
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_presetHeight(
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_presetHeight(
         _: JNIEnv, _: JClass, width: jint, aspect: jdouble,
     ) -> jint {
         preset_height(width, aspect)
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_loadSettings(
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_loadSettings(
         mut env: JNIEnv, _: JClass, prefs: JObject, aspect: jdouble,
     ) -> jobject {
         throwing(&mut env, ptr::null_mut(), |env| Ok(store::load_settings(env, &prefs, aspect)?.into_raw()))
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_saveSettings(
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_saveSettings(
         mut env: JNIEnv, _: JClass, prefs: JObject, settings: JObject,
     ) {
         throwing(&mut env, (), |env| Ok(store::save_settings(env, &prefs, &settings)?))
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_history(mut env: JNIEnv, _: JClass, db: JObject) -> jobjectArray {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_history(mut env: JNIEnv, _: JClass, db: JObject) -> jobjectArray {
         throwing(&mut env, ptr::null_mut(), |env| Ok(store::history(env, &db)?.into_raw()))
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_delete(mut env: JNIEnv, _: JClass, db: JObject, recording: JObject) {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_delete(mut env: JNIEnv, _: JClass, db: JObject, recording: JObject) {
         throwing(&mut env, (), |env| Ok(store::delete(env, &db, &recording)?))
     }
 
     #[unsafe(no_mangle)]
     #[allow(clippy::too_many_arguments)]
-    extern "system" fn Java_com_example_Core_start(
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_start(
         mut env: JNIEnv, _: JClass, settings: JObject, screen_w: jint, screen_h: jint, name: JString,
         video_dirs: JObjectArray, audio_dirs: JObjectArray, mic: JObject, internal: JObject,
     ) -> jlong {
@@ -114,27 +114,27 @@ mod bridge {
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_surface(env: JNIEnv, _: JClass, handle: jlong) -> jobject {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_surface(env: JNIEnv, _: JClass, handle: jlong) -> jobject {
         unsafe { ndk_sys::ANativeWindow_toSurface(env.get_raw().cast(), recorder(handle).window.0).cast() }
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_width(_: JNIEnv, _: JClass, handle: jlong) -> jint {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_width(_: JNIEnv, _: JClass, handle: jlong) -> jint {
         unsafe { recorder(handle) }.video.width
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_height(_: JNIEnv, _: JClass, handle: jlong) -> jint {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_height(_: JNIEnv, _: JClass, handle: jlong) -> jint {
         unsafe { recorder(handle) }.video.height
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_fps(_: JNIEnv, _: JClass, handle: jlong) -> jint {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_fps(_: JNIEnv, _: JClass, handle: jlong) -> jint {
         unsafe { recorder(handle) }.video.fps
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_turn(
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_turn(
         mut env: JNIEnv, _: JClass, handle: jlong, screen_w: jint, screen_h: jint, since_ms: jlong,
     ) {
         // SAFETY: as for `recorder`. Kotlin makes all calls before `stop` on its main thread, so nothing else has a reference.
@@ -143,23 +143,23 @@ mod bridge {
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_pause(_: JNIEnv, _: JClass, handle: jlong) {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_pause(_: JNIEnv, _: JClass, handle: jlong) {
         unsafe { recorder(handle) }.pause();
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_resume(_: JNIEnv, _: JClass, handle: jlong) {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_resume(_: JNIEnv, _: JClass, handle: jlong) {
         unsafe { recorder(handle) }.resume();
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_elapsedMs(_: JNIEnv, _: JClass, handle: jlong) -> jlong {
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_elapsedMs(_: JNIEnv, _: JClass, handle: jlong) -> jlong {
         unsafe { recorder(handle) }.elapsed_us() / 1000
     }
 
     /// Saves the files, adds them to the history and returns their paths. The handle is gone afterwards.
     #[unsafe(no_mangle)]
-    extern "system" fn Java_com_example_Core_stop(
+    extern "system" fn Java_dev_rizurinn_rustcorder_Core_stop(
         mut env: JNIEnv, _: JClass, handle: jlong, db: JObject,
     ) -> jobjectArray {
         throwing(&mut env, ptr::null_mut(), |env| {

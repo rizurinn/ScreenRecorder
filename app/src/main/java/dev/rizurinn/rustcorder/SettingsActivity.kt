@@ -1,4 +1,4 @@
-package com.example
+package dev.rizurinn.rustcorder
 
 import android.app.AlertDialog
 import android.os.Bundle
@@ -10,8 +10,8 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.Switch
 import android.widget.TextView
-import com.example.service.ScreenRecordService
-import com.example.service.ScreenRecordService.State
+import dev.rizurinn.rustcorder.service.ScreenRecordService
+import dev.rizurinn.rustcorder.service.ScreenRecordService.State
 
 /** Video and audio settings. Locked while a recording is running. */
 class SettingsActivity : RecordActivity() {

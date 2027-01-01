@@ -1,4 +1,4 @@
-package com.example.ui
+package dev.rizurinn.rustcorder.ui
 
 import android.app.AlertDialog
 import android.os.Bundle
@@ -8,11 +8,11 @@ import android.view.WindowManager
 import android.widget.RadioButton
 import android.widget.Switch
 import android.widget.TextView
-import com.example.Core
-import com.example.R
-import com.example.RecordActivity
-import com.example.service.ScreenRecordService
-import com.example.service.ScreenRecordService.State
+import dev.rizurinn.rustcorder.Core
+import dev.rizurinn.rustcorder.R
+import dev.rizurinn.rustcorder.RecordActivity
+import dev.rizurinn.rustcorder.service.ScreenRecordService
+import dev.rizurinn.rustcorder.service.ScreenRecordService.State
 
 class QuickSettingsDialogActivity : RecordActivity() {
 
@@ -22,7 +22,6 @@ class QuickSettingsDialogActivity : RecordActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dialog = AlertDialog.Builder(this)
-            .setTitle("Quick Record Controls")
             .setView(R.layout.quick_dialog)
             .setPositiveButton("Start Recording", null)
             .setNegativeButton("Cancel") { _, _ -> finish() }
@@ -32,6 +31,8 @@ class QuickSettingsDialogActivity : RecordActivity() {
             setBackgroundDrawableResource(R.drawable.dialog_sheet)
             setGravity(Gravity.BOTTOM)
             setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+            // The apps behind stay fully visible.
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
         // Set here because a listener given to the builder would also close the dialog.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { startOrStop() }
