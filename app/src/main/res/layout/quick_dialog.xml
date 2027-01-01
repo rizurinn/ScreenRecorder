@@ -40,7 +40,7 @@
             android:layout_marginBottom="0dp"
             android:padding="12dp">
 
-            <LinearLayout style="@style/ChipRow"
+            <com.example.ui.ChipFlowLayout style="@style/ChipRow"
                 android:layout_marginTop="0dp">
 
                 <RadioButton
@@ -57,7 +57,7 @@
                     android:id="@+id/res_480"
                     style="@style/Chip"
                     android:text="480p" />
-            </LinearLayout>
+            </com.example.ui.ChipFlowLayout>
         </LinearLayout>
 
         <TextView
@@ -71,7 +71,7 @@
             android:layout_marginBottom="0dp"
             android:padding="12dp">
 
-            <LinearLayout style="@style/ChipRow"
+            <com.example.ui.ChipFlowLayout style="@style/ChipRow"
                 android:layout_marginTop="0dp">
 
                 <RadioButton
@@ -83,7 +83,7 @@
                     android:id="@+id/fps_60"
                     style="@style/Chip"
                     android:text="60 FPS" />
-            </LinearLayout>
+            </com.example.ui.ChipFlowLayout>
         </LinearLayout>
 
         <TextView
@@ -97,7 +97,7 @@
             android:layout_marginBottom="0dp"
             android:padding="12dp">
 
-            <LinearLayout style="@style/ChipRow"
+            <com.example.ui.ChipFlowLayout style="@style/ChipRow"
                 android:layout_marginTop="0dp">
 
                 <RadioButton
@@ -119,7 +119,7 @@
                     android:id="@+id/audio_both"
                     style="@style/Chip"
                     android:text="Both" />
-            </LinearLayout>
+            </com.example.ui.ChipFlowLayout>
 
             <View
                 android:layout_width="match_parent"

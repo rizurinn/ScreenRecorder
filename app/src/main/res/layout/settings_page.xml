@@ -9,7 +9,8 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="wrap_content"
+        android:minHeight="56dp"
         android:gravity="center_vertical"
         android:paddingHorizontal="4dp">
 
@@ -78,7 +79,7 @@
                         android:text="Resolution" />
                 </LinearLayout>
 
-                <LinearLayout
+                <com.example.ui.ChipFlowLayout
                     style="@style/ChipRow"
                     android:layout_marginBottom="12dp"
                     android:paddingHorizontal="16dp">
@@ -102,7 +103,7 @@
                         android:id="@+id/res_custom"
                         style="@style/Chip"
                         android:text="Custom" />
-                </LinearLayout>
+                </com.example.ui.ChipFlowLayout>
 
                 <LinearLayout
                     android:id="@+id/custom_resolution"
@@ -180,7 +181,7 @@
                         android:text="Frame rate" />
                 </LinearLayout>
 
-                <LinearLayout
+                <com.example.ui.ChipFlowLayout
                     style="@style/ChipRow"
                     android:layout_marginBottom="12dp"
                     android:paddingHorizontal="16dp">
@@ -204,7 +205,7 @@
                         android:id="@+id/fps_custom"
                         style="@style/Chip"
                         android:text="Custom" />
-                </LinearLayout>
+                </com.example.ui.ChipFlowLayout>
 
                 <LinearLayout
                     android:id="@+id/custom_fps"
@@ -247,20 +248,25 @@
                         android:src="@drawable/ic_codec"
                         android:tint="@color/primary" />
 
-                    <TextView
-                        style="@style/RowTitle"
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="16dp"
                         android:layout_weight="1"
-                        android:text="Video encoding" />
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:id="@+id/codec_value"
-                        style="@style/Body"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp" />
+                        <TextView
+                            style="@style/RowTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="Video encoding" />
+
+                        <TextView
+                            android:id="@+id/codec_value"
+                            style="@style/RowSubtitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
 
                     <ImageView
                         android:layout_width="24dp"
@@ -296,7 +302,7 @@
                         android:text="Audio source" />
                 </LinearLayout>
 
-                <LinearLayout
+                <com.example.ui.ChipFlowLayout
                     style="@style/ChipRow"
                     android:layout_marginBottom="12dp"
                     android:paddingHorizontal="16dp">
@@ -310,9 +316,9 @@
                         android:id="@+id/audio_mic"
                         style="@style/Chip"
                         android:text="Microphone" />
-                </LinearLayout>
+                </com.example.ui.ChipFlowLayout>
 
-                <LinearLayout
+                <com.example.ui.ChipFlowLayout
                     style="@style/ChipRow"
                     android:layout_marginTop="0dp"
                     android:layout_marginBottom="12dp"
@@ -327,7 +333,7 @@
                         android:id="@+id/audio_both"
                         style="@style/Chip"
                         android:text="Mic &amp; Device" />
-                </LinearLayout>
+                </com.example.ui.ChipFlowLayout>
 
                 <View
                     android:layout_width="match_parent"

@@ -78,6 +78,7 @@
                     android:descendantFocusability="afterDescendants"
                     android:divider="@null"
                     android:listSelector="@android:color/transparent"
+                    android:paddingBottom="88dp"
                     android:scrollbarStyle="outsideOverlay" />
             </LinearLayout>
         </LinearLayout>

@@ -92,14 +92,19 @@
     </style>
 
     <style name="Chip">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="android:layout_weight">1</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">56dp</item>
         <item name="android:layout_marginHorizontal">3dp</item>
         <item name="android:background">@drawable/chip</item>
         <item name="android:button">@null</item>
         <item name="android:gravity">center</item>
         <item name="android:maxLines">1</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">10sp</item>
+        <item name="android:autoSizeMaxTextSize">13sp</item>
         <item name="android:textSize">13sp</item>
         <item name="android:textColor">@color/chip_text</item>
     </style>
