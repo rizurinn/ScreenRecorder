@@ -2,7 +2,9 @@ package com.example.ui
 
 import android.app.AlertDialog
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.RadioButton
 import android.widget.Switch
 import android.widget.TextView
@@ -26,6 +28,11 @@ class QuickSettingsDialogActivity : RecordActivity() {
             .setNegativeButton("Cancel") { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(R.drawable.dialog_sheet)
+            setGravity(Gravity.BOTTOM)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        }
         // Set here because a listener given to the builder would also close the dialog.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { startOrStop() }
 
@@ -81,6 +88,7 @@ class QuickSettingsDialogActivity : RecordActivity() {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
             isEnabled = !processing
             text = if (idle) "Start Recording" else if (processing) "Finalizing…" else "Stop Recording"
+            setTextColor(getColor(if (idle) R.color.primary else R.color.error))
         }
     }
 }

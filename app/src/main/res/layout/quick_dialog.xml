@@ -2,7 +2,8 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="HardcodedText"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:fillViewport="true">
 
     <LinearLayout
         android:id="@+id/settings"
@@ -10,100 +11,155 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="20dp"
-        android:paddingTop="8dp">
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <TextView
             android:id="@+id/locked"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
             android:background="@drawable/banner"
+            android:drawableStart="@drawable/ic_lock"
+            android:drawablePadding="8dp"
+            android:drawableTint="@color/on_error_container"
+            android:gravity="center_vertical"
             android:padding="12dp"
             android:textColor="@color/on_error_container"
             android:visibility="gone" />
 
         <TextView
-            style="@style/Header"
-            android:layout_marginTop="12dp"
-            android:text="Resolution" />
-
-        <LinearLayout style="@style/ChipRow">
-
-            <RadioButton
-                android:id="@+id/res_1080"
-                style="@style/Chip"
-                android:text="1080p" />
-
-            <RadioButton
-                android:id="@+id/res_720"
-                style="@style/Chip"
-                android:text="720p" />
-
-            <RadioButton
-                android:id="@+id/res_480"
-                style="@style/Chip"
-                android:text="480p" />
-        </LinearLayout>
-
-        <TextView
-            style="@style/Header"
-            android:layout_marginTop="12dp"
-            android:text="Frame Rate" />
-
-        <LinearLayout style="@style/ChipRow">
-
-            <RadioButton
-                android:id="@+id/fps_30"
-                style="@style/Chip"
-                android:text="30 FPS" />
-
-            <RadioButton
-                android:id="@+id/fps_60"
-                style="@style/Chip"
-                android:text="60 FPS" />
-        </LinearLayout>
-
-        <TextView
-            style="@style/Header"
-            android:layout_marginTop="12dp"
-            android:text="Audio Source" />
-
-        <LinearLayout style="@style/ChipRow">
-
-            <RadioButton
-                android:id="@+id/audio_none"
-                style="@style/Chip"
-                android:text="None" />
-
-            <RadioButton
-                android:id="@+id/audio_mic"
-                style="@style/Chip"
-                android:text="Mic" />
-
-            <RadioButton
-                android:id="@+id/audio_internal"
-                style="@style/Chip"
-                android:text="Internal" />
-
-            <RadioButton
-                android:id="@+id/audio_both"
-                style="@style/Chip"
-                android:text="Both" />
-        </LinearLayout>
-
-        <Switch
-            android:id="@+id/merge"
-            style="@style/Title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            style="@style/GroupLabel"
+            android:layout_marginStart="0dp"
             android:layout_marginTop="8dp"
-            android:minHeight="48dp"
-            android:text="Merge Audio and Video"
-            android:textSize="14sp" />
+            android:text="RESOLUTION" />
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_marginHorizontal="0dp"
+            android:layout_marginBottom="0dp"
+            android:padding="12dp">
+
+            <LinearLayout style="@style/ChipRow"
+                android:layout_marginTop="0dp">
+
+                <RadioButton
+                    android:id="@+id/res_1080"
+                    style="@style/Chip"
+                    android:text="1080p" />
+
+                <RadioButton
+                    android:id="@+id/res_720"
+                    style="@style/Chip"
+                    android:text="720p" />
+
+                <RadioButton
+                    android:id="@+id/res_480"
+                    style="@style/Chip"
+                    android:text="480p" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
-            style="@style/Body"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Merge tracks into a single file, or keep split" />
+            style="@style/GroupLabel"
+            android:layout_marginStart="0dp"
+            android:text="FRAME RATE" />
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_marginHorizontal="0dp"
+            android:layout_marginBottom="0dp"
+            android:padding="12dp">
+
+            <LinearLayout style="@style/ChipRow"
+                android:layout_marginTop="0dp">
+
+                <RadioButton
+                    android:id="@+id/fps_30"
+                    style="@style/Chip"
+                    android:text="30 FPS" />
+
+                <RadioButton
+                    android:id="@+id/fps_60"
+                    style="@style/Chip"
+                    android:text="60 FPS" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            style="@style/GroupLabel"
+            android:layout_marginStart="0dp"
+            android:text="AUDIO SOURCE" />
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_marginHorizontal="0dp"
+            android:layout_marginBottom="0dp"
+            android:padding="12dp">
+
+            <LinearLayout style="@style/ChipRow"
+                android:layout_marginTop="0dp">
+
+                <RadioButton
+                    android:id="@+id/audio_none"
+                    style="@style/Chip"
+                    android:text="None" />
+
+                <RadioButton
+                    android:id="@+id/audio_mic"
+                    style="@style/Chip"
+                    android:text="Mic" />
+
+                <RadioButton
+                    android:id="@+id/audio_internal"
+                    style="@style/Chip"
+                    android:text="Internal" />
+
+                <RadioButton
+                    android:id="@+id/audio_both"
+                    style="@style/Chip"
+                    android:text="Both" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="12dp"
+                android:background="@color/divider" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/RowTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Merge Audio and Video" />
+
+                    <TextView
+                        style="@style/RowSubtitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Merge tracks into a single file, or keep split" />
+                </LinearLayout>
+
+                <Switch
+                    android:id="@+id/merge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Merge Audio and Video"
+                    android:minHeight="48dp" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>
